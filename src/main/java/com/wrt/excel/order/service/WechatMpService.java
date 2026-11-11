@@ -46,6 +46,16 @@ public class WechatMpService {
                 && notBlank(props.getTemplateStatus());
     }
 
+    /** Anniversary WeChat push: does NOT require order templates. */
+    public boolean isAnniversaryConfigured() {
+        return props.isEnabled()
+                && notBlank(props.getAppId())
+                && notBlank(props.getAppSecret())
+                && notBlank(props.getChefOpenid())
+                && notBlank(props.getOrdererOpenid())
+                && notBlank(props.getTemplateAnniversary());
+    }
+
     /** New order -> notify chef (做餐方). */
     public void notifyNewOrder(String orderNo, String userLabel, String dishSummary,
                                String priceText, String remark) {
@@ -85,6 +95,96 @@ public class WechatMpService {
             }
         } catch (Exception e) {
             log.error("WeChat status template failed (ignored): {}", e.getMessage());
+        }
+    }
+
+    /**
+     * Anniversary reminder -> both chef + orderer (family both care).
+     * Template keyword fields (must match MP template exactly):
+     *   name   = anniversary name
+     *   date   = anniversary date (yyyy-MM-dd)
+     *   days   = countdown text (e.g. "还有 3 天" / "今天")
+     *   type   = anniversary type
+     *   remark = optional description / note
+     * Failures are swallowed; blank templateAnniversary skips quietly.
+     */
+    public void notifyAnniversary(String name, String dateStr, int daysUntil, String type, String description) {
+        if (!isAnniversaryConfigured()) {
+            log.debug("WeChat MP anniversary template not configured, skip");
+            return;
+        }
+        try {
+            String safeName = safe(name, "纪念日");
+            String daysText = daysUntil == 0
+                    ? "今天"
+                    : ("还有 " + daysUntil + " 天");
+            String remark = notBlank(description) ? description.trim() : daysText;
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("name", kv(safeName));
+            data.put("date", kv(safe(dateStr, "-")));
+            data.put("days", kv(daysText));
+            data.put("type", kv(safe(type, "custom")));
+            data.put("remark", kv(remark));
+            String tpl = props.getTemplateAnniversary();
+            sendTemplate(props.getChefOpenid(), tpl, data);
+            if (!props.getOrdererOpenid().equals(props.getChefOpenid())) {
+                sendTemplate(props.getOrdererOpenid(), tpl, data);
+            }
+        } catch (Exception e) {
+            log.error("WeChat anniversary template failed (ignored): {}", e.getMessage());
+        }
+    }
+
+
+    /** Todo WeChat push: templateTodo if set, else falls back to anniversary template. */
+    public boolean isTodoConfigured() {
+        return props.isEnabled()
+                && notBlank(props.getAppId())
+                && notBlank(props.getAppSecret())
+                && notBlank(props.getChefOpenid())
+                && notBlank(props.getOrdererOpenid())
+                && (notBlank(props.getTemplateTodo()) || notBlank(props.getTemplateAnniversary()));
+    }
+
+    /**
+     * Todo reminder -> both chef + orderer.
+     * Uses templateTodo when configured; otherwise falls back to templateAnniversary.
+     * Fields (must match MP template): name/date/days/type/remark.
+     */
+    public void notifyTodo(String title, String dueDateStr, int daysUntil, String priority, String description) {
+        if (!isTodoConfigured()) {
+            log.debug("WeChat MP todo template not configured, skip");
+            return;
+        }
+        try {
+            String safeName = safe(title, "待办");
+            String daysText;
+            if (daysUntil < 0) {
+                daysText = "已过期 " + (-daysUntil) + " 天";
+            } else if (daysUntil == 0) {
+                daysText = "今天截止";
+            } else {
+                daysText = "还有 " + daysUntil + " 天";
+            }
+            String remark = notBlank(description) ? description.trim() : daysText;
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("name", kv(safeName));
+            data.put("date", kv(safe(dueDateStr, "-")));
+            data.put("days", kv(daysText));
+            data.put("type", kv(safe(priority, "todo")));
+            data.put("remark", kv(remark));
+            String tpl = notBlank(props.getTemplateTodo())
+                    ? props.getTemplateTodo()
+                    : props.getTemplateAnniversary();
+            log.info("WeChat todo template idTail={} title={}",
+                    tpl != null && tpl.length() >= 6 ? tpl.substring(tpl.length() - 6) : "?",
+                    safeName);
+            sendTemplate(props.getChefOpenid(), tpl, data);
+            if (!props.getOrdererOpenid().equals(props.getChefOpenid())) {
+                sendTemplate(props.getOrdererOpenid(), tpl, data);
+            }
+        } catch (Exception e) {
+            log.error("WeChat todo template failed (ignored): {}", e.getMessage());
         }
     }
 

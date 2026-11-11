@@ -180,6 +180,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const ok = await ensureAuth();
   if (!ok) return;
   applyRoleUI();
+  loadXiaobuPlayAvatar();
   loadCoin();
   loadCategories();
   loadDishes();
@@ -224,6 +225,20 @@ function applyHomeTabFromQuery() {
   } catch (e) {}
 }
 
+
+async function loadXiaobuPlayAvatar() {
+  const img = document.getElementById('xiaobuPlayAvatar');
+  if (!img) return;
+  try {
+    const r = await api('/api/ai/config');
+    const url = r && r.code === 200 && r.data && r.data.avatarUrl;
+    if (url) {
+      img.src = url;
+      const ico = img.parentElement;
+      if (ico && ico.classList) ico.classList.add('has-photo');
+    }
+  } catch (e) {}
+}
 /* ---------- Auth ---------- */
 function getUserId() {
   return currentUser && currentUser.id ? Number(currentUser.id) : null;
@@ -285,7 +300,12 @@ function applyRoleUI() {
   document.body.classList.toggle('is-chef', isChef());
   startHeartbeat();
   try { bindLocationReport(); reportMyLocation({ force: false }); } catch (e) {}
-  /* LoveAppNotify disabled (no phone system notifications) */
+  /* Anniversary AppNotify: start poll for LoveNative (order types remain server-gated) */
+try {
+  if (window.LoveAppNotify && typeof LoveAppNotify.start === 'function') {
+    LoveAppNotify.start();
+  }
+} catch (e) { console.warn('LoveAppNotify.start', e); }
   const nameEl = document.getElementById('mineNickname');
   if (nameEl) nameEl.textContent = currentUser.nickname;
   paintPersonAvatar(document.getElementById('headerAvatar'), currentUser.avatarUrl, '💕');
@@ -957,7 +977,7 @@ function renderCart() {
           '<button type="button" class="btn btn-danger" style="margin-left:4px" onclick="delCart(' + idx + ')">删除</button>' +
         '</div>' +
         '<textarea class="cart-remark" rows="1" placeholder="单品备注（少辣 / 多饭…）" ' +
-          'onchange="cart[' + idx + '].remark=this.value">' + escapeHtml(item.remark || '') + '</textarea>' +
+          'oninput="cart[' + idx + '].remark=this.value" onchange="cart[' + idx + '].remark=this.value">' + escapeHtml(item.remark || '') + '</textarea>' +
       '</div>' +
     '</div>'
   )).join('');
@@ -1234,6 +1254,28 @@ function setKitchenFilter(f) {
   renderOrders(cachedOrders);
 }
 
+
+/** CHEF: if list API has no items yet (old jar), pull detail for active orders */
+async function hydrateOrderItemsForChef(orders) {
+  if (!isChef() || !Array.isArray(orders) || !orders.length) return;
+  const need = orders.filter(o => {
+    const ns = normalizeStatus(o.status);
+    const active = ns === 'pending' || ns === 'cooking' || ns === 'ready' || ns === 'confirmed' || ns === 'received' || ns === 'preparing' || ns === 'delivered';
+    return active && orderItemsOf(o).length === 0 && o.id;
+  }).slice(0, 15);
+  if (!need.length) return;
+  await Promise.all(need.map(async o => {
+    try {
+      const r = await api('/api/order/detail/' + o.id);
+      if (r.code === 200 && r.data) {
+        const payload = r.data;
+        const ord = payload.order || payload;
+        if (ord && ord.remark != null && !orderRemarkText(o)) o.remark = ord.remark;
+        o.items = payload.items || ord.items || [];
+      }
+    } catch (e) { /* ignore */ }
+  }));
+}
 async function loadOrders() {
   const box = document.getElementById('orderList');
   const hint = document.getElementById('orderCountHint');
@@ -1248,6 +1290,7 @@ async function loadOrders() {
     if (r.code === 200) {
       cachedOrders = r.data || [];
       if (hint) hint.textContent = cachedOrders.length ? '共 ' + cachedOrders.length + ' 单' : '';
+      if (isChef()) { await hydrateOrderItemsForChef(cachedOrders); }
       renderOrders(cachedOrders);
       updateOrdersTabBadge(cachedOrders);
     } else {
@@ -1270,6 +1313,43 @@ function filteredOrders(orders) {
   return orders.filter(o => normalizeStatus(o.status) === kitchenFilter);
 }
 
+
+/** Strip internal [币种:xx] tag; return user-facing item remark */
+function displayItemRemark(remark) {
+  return String(remark || '').replace(/\s*\[币种:[^\]]+\]/g, '').trim();
+}
+function orderRemarkText(o) {
+  return String((o && o.remark) || '').trim();
+}
+function orderItemsOf(o) {
+  if (!o) return [];
+  const list = o.items || o.orderItems || o._items || [];
+  return Array.isArray(list) ? list : [];
+}
+function itemsPreviewHtml(o) {
+  const list = orderItemsOf(o);
+  if (!list.length) return '';
+  const rows = list.map(it => {
+    const name = escapeHtml(it.dishName || it.name || '菜品');
+    const qty = it.quantity || 1;
+    const ir = displayItemRemark(it.remark);
+    return '<div class="order-item-line"><span class="oil-name">' + name +
+      ' <em>×' + qty + '</em></span>' +
+      (ir ? '<span class="oil-remark">' + escapeHtml(ir) + '</span>' : '') +
+      '</div>';
+  }).join('');
+  return '<div class="order-items-preview">' + rows + '</div>';
+}
+function orderRemarkHtml(o, opts) {
+  const text = orderRemarkText(o);
+  const always = opts && opts.always;
+  if (!text && !always) return '';
+  if (!text && always) {
+    return '<div class="order-remark empty">下单备注：无</div>';
+  }
+  return '<div class="order-remark' + ((opts && opts.emphasize) ? ' emphasize' : '') +
+    '"><span class="or-label">下单备注</span><span class="or-text">' + escapeHtml(text) + '</span></div>';
+}
 function renderOrders(orders) {
   const box = document.getElementById('orderList');
   const list = filteredOrders(orders);
@@ -1308,9 +1388,9 @@ function renderOrders(orders) {
           '</div>' +
           '<span class="status-pill status-' + escapeAttr(ns) + '">' + st + '</span>' +
         '</div>' +
-        '<div class="order-sum">合计 <strong>' + escapeHtml(formatOrderPrice(o)) + '</strong>' +
-          (o.remark ? '<div class="order-remark">备注：' + escapeHtml(o.remark) + '</div>' : '') +
-        '</div>' +
+        itemsPreviewHtml(o) +
+        orderRemarkHtml(o, { emphasize: isChef() }) +
+        '<div class="order-sum">合计 <strong>' + escapeHtml(formatOrderPrice(o)) + '</strong></div>' +
         '<div class="order-actions">' + actions + '</div>' +
       '</div>'
     );
@@ -1358,7 +1438,7 @@ async function viewOrder(id) {
           list.map(it =>
             '<div class="detail-item">' +
               '<span class="di-name">' + escapeHtml(it.dishName || it.name || '菜品') +
-                (it.remark ? ' <small style="color:var(--muted)">(' + escapeHtml(String(it.remark).replace(/\s*\[币种:[^\]]+\]/, '')) + ')</small>' : '') +
+                (displayItemRemark(it.remark) ? ' <small class="item-remark">(' + escapeHtml(displayItemRemark(it.remark)) + ')</small>' : '') +
               '</span>' +
               '<span class="di-qty">×' + (it.quantity || 1) +
                 (itemPriceText(it) ? (' · ' + escapeHtml(itemPriceText(it))) : '') +
@@ -1378,7 +1458,7 @@ async function viewOrder(id) {
         (finishTime ? '<div class="detail-row"><span class="k">完成时间</span><span class="v">' + finishTime + '</span></div>' : '') +
         '<div class="detail-row"><span class="k">合计</span><span class="v" style="color:var(--rose);font-weight:750">' +
           escapeHtml(formatOrderPrice(o)) + '</span></div>' +
-        (o.remark ? '<div class="detail-row"><span class="k">备注</span><span class="v">' + escapeHtml(o.remark) + '</span></div>' : '') +
+        ('<div class="detail-row"><span class="k">下单备注</span><span class="v' + (orderRemarkText(o) ? ' remark-hi' : '') + '">' + (orderRemarkText(o) ? escapeHtml(orderRemarkText(o)) : '无') + '</span></div>') +
         itemsHtml;
       let footBtns = '';
       if (!isChef() && ns === 'pending') {

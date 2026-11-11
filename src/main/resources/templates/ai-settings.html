@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#FCE8EE">
+<title>小布参数 · Love</title>
+<link rel="stylesheet" href="/css/love.css">
+<style>
+.as-section { margin-bottom: 14px; }
+.as-section h3 { font-size: 14px; margin: 0 0 10px; color: var(--text); }
+.as-hint { font-size: 12px; color: var(--muted); margin: 0 0 10px; line-height: 1.4; }
+.lp-field { margin-bottom: 10px; }
+.lp-field label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
+.lp-field input, .lp-field textarea, .lp-field select {
+  width:100%; box-sizing:border-box; border:1px solid var(--rose-line,#F3D5DC);
+  border-radius:12px; padding:10px 12px; font-size:14px; font-family:inherit; background:#fff;
+}
+.lp-field textarea { min-height:88px; resize:vertical; line-height:1.45; }
+.lp-field textarea.tall { min-height:180px; }
+.as-row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.as-btn-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+.qb-item {
+  border:1px solid var(--rose-line,#F3D5DC); border-radius:14px; padding:10px; margin-bottom:8px; background:#fff;
+}
+.qb-item .qb-top { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+.qb-item label.chk { font-size:12px; display:flex; align-items:center; gap:4px; color:var(--text-2); }
+.as-sticky {
+  position:sticky; bottom:0; padding:10px 0 calc(10px + env(safe-area-inset-bottom));
+  background:linear-gradient(180deg, transparent, var(--bg,#FCE8EE) 30%);
+}
+.as-meta { font-size:11px; color:var(--muted); margin-top:6px; }
+.as-avatar-row { display:flex; align-items:center; gap:14px; }
+.as-avatar-label { display:inline-block; cursor:pointer; flex-shrink:0; }
+.as-avatar-preview {
+  width:72px; height:72px; border-radius:18px; object-fit:cover; display:block;
+  border:1px solid var(--rose-line,#F3D5DC); background:var(--rose-soft,#FCE8EE);
+}
+.as-adv summary { list-style:none; }
+.as-adv summary::-webkit-details-marker { display:none; }
+</style>
+</head>
+<body>
+<div class="app subpage">
+  <header class="sub-header">
+    <button type="button" class="back-btn" onclick="LovePage.back()" aria-label="返回">←</button>
+    <div class="sub-title">小布参数</div>
+    <div class="sub-right">
+      <button type="button" class="lp-btn sm ghost" onclick="location.href='/ai-chat'">去聊天</button>
+    </div>
+  </header>
+  <main class="sub-body">
+    <p class="as-hint">仅做餐方可改。保存后立刻生效，无需发版/重启（本页改的是库表缓存）。</p>
+
+    <div class="lp-card as-section">
+      <h3>展示</h3>
+      <div class="lp-field"><label>显示名</label><input id="displayName" maxlength="32" placeholder="小布"></div>
+      <div class="lp-field"><label>对用户称呼</label><input id="userAddress" maxlength="32" placeholder="一二宝"></div>
+      <div class="lp-field">
+        <label>头像</label>
+        <div class="as-avatar-row">
+          <label class="as-avatar-label" for="avatarFile" aria-label="上传小布头像">
+            <img id="avatarPreview" class="as-avatar-preview" src="/img/xiaobu-avatar.jpg" alt="小布头像">
+            <input id="avatarFile" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;z-index:-1" tabindex="-1" aria-hidden="true">
+          </label>
+          <div>
+            <button type="button" class="lp-btn sm" id="btnUploadAvatar">选择图片上传</button>
+            <div class="as-hint" style="margin:6px 0 0">点头像或按钮选图，上传后立即生效，无需手填 URL</div>
+          </div>
+        </div>
+        <details class="as-adv" style="margin-top:10px">
+          <summary style="font-size:12px;color:var(--muted);cursor:pointer">高级：手动填写头像 URL</summary>
+          <input id="avatarUrl" maxlength="500" placeholder="/img/xiaobu-avatar.jpg" style="margin-top:8px;width:100%;box-sizing:border-box;border:1px solid var(--rose-line,#F3D5DC);border-radius:12px;padding:10px 12px;font-size:14px;font-family:inherit;background:#fff">
+        </details>
+      </div>
+      <div class="lp-field"><label>顶部介绍文案</label><textarea id="heroDesc" maxlength="500"></textarea></div>
+      <div class="lp-field"><label>空状态欢迎语</label><textarea id="welcomeText" maxlength="2000"></textarea></div>
+    </div>
+
+    <div class="lp-card as-section">
+      <h3>人设 / 风格</h3>
+      <div class="lp-field"><label>System Prompt（人设）</label><textarea id="systemPrompt" class="tall" maxlength="20000"></textarea></div>
+      <div class="lp-field"><label>回复风格短提示（可选，会追加到人设后）</label><textarea id="replyStyleHint" maxlength="500"></textarea></div>
+      <div class="lp-field"><label>最大历史消息条数（偶数，默认 12≈6 轮）</label><input id="maxHistory" type="number" min="2" max="40" step="2"></div>
+    </div>
+
+    <div class="lp-card as-section">
+      <h3>快捷按钮</h3>
+      <p class="as-hint">可增删、开关；label 是按钮文字，text 是点下去填入输入框的内容。</p>
+      <div id="qbList"></div>
+      <button type="button" class="lp-btn sm ghost" onclick="addQuickBtn()">＋ 添加按钮</button>
+    </div>
+
+    <div class="lp-card as-section">
+      <h3>Temperature</h3>
+      <div class="as-row2">
+        <div class="lp-field"><label>闲聊</label><input id="tempChat" type="number" min="0" max="2" step="0.1"></div>
+        <div class="lp-field"><label>意图识别</label><input id="tempIntent" type="number" min="0" max="2" step="0.1"></div>
+      </div>
+      <div class="lp-field"><label>菜单推荐</label><input id="tempRecommend" type="number" min="0" max="2" step="0.1"></div>
+    </div>
+
+    <div class="lp-card as-section">
+      <h3>模型接口</h3>
+      <div class="lp-field"><label>Model</label><input id="model" maxlength="64"></div>
+      <div class="lp-field"><label>Base URL</label><input id="baseUrl" maxlength="300"></div>
+      <div class="lp-field"><label>Timeout（秒）</label><input id="timeoutSeconds" type="number" min="5" max="180"></div>
+      <div class="lp-field">
+        <label>API Key（脱敏显示；留空或保持 **** 则不改）</label>
+        <input id="apiKey" type="password" autocomplete="off" placeholder="不修改请留空">
+        <div class="as-meta" id="apiKeyMeta">—</div>
+      </div>
+      <label class="chk" style="font-size:12px;display:flex;align-items:center;gap:6px;margin-top:6px">
+        <input type="checkbox" id="clearApiKey"> 清除库内 API Key（回退 yml/env）
+      </label>
+    </div>
+
+    <div class="as-sticky">
+      <button type="button" class="lp-btn block" id="btnSave" onclick="saveSettings()">保存并立即生效</button>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/js/love-page.js"></script>
+<script>
+let quickButtons = [];
+
+function el(id){ return document.getElementById(id); }
+function val(id){ return (el(id).value || '').trim(); }
+
+function renderQuickButtons() {
+  const box = el('qbList');
+  box.innerHTML = '';
+  if (!quickButtons.length) {
+    box.innerHTML = '<div class="lp-empty"><p>暂无快捷按钮</p></div>';
+    return;
+  }
+  quickButtons.forEach((b, i) => {
+    const div = document.createElement('div');
+    div.className = 'qb-item';
+    div.innerHTML = `
+      <div class="qb-top">
+        <strong style="font-size:13px">#${i+1}</strong>
+        <label class="chk"><input type="checkbox" ${b.enabled !== false ? 'checked' : ''} onchange="quickButtons[${i}].enabled=this.checked"> 显示</label>
+        <button type="button" class="lp-btn sm ghost" onclick="removeQuickBtn(${i})">删除</button>
+      </div>
+      <div class="lp-field"><label>按钮文案</label><input value="${esc(b.label||'')}" oninput="quickButtons[${i}].label=this.value"></div>
+      <div class="lp-field"><label>填入内容</label><input value="${esc(b.text||'')}" oninput="quickButtons[${i}].text=this.value"></div>
+    `;
+    box.appendChild(div);
+  });
+}
+function esc(s){
+  return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+}
+function addQuickBtn(){
+  quickButtons.push({ id: 'q'+Date.now(), label: '新按钮', text: '', enabled: true });
+  renderQuickButtons();
+}
+function removeQuickBtn(i){
+  quickButtons.splice(i,1);
+  renderQuickButtons();
+}
+
+function fillForm(d){
+  if (!d) return;
+  el('displayName').value = d.displayName || '';
+  el('userAddress').value = d.userAddress || '';
+  el('avatarUrl').value = d.avatarUrl || '';
+  const prev = el('avatarPreview');
+  if (prev) prev.src = d.avatarUrl || '/img/xiaobu-avatar.jpg';
+  el('heroDesc').value = d.heroDesc || '';
+  el('welcomeText').value = d.welcomeText || '';
+  el('systemPrompt').value = d.systemPrompt || '';
+  el('replyStyleHint').value = d.replyStyleHint || '';
+  el('maxHistory').value = d.maxHistory != null ? d.maxHistory : 12;
+  el('tempChat').value = d.tempChat != null ? d.tempChat : 0.8;
+  el('tempIntent').value = d.tempIntent != null ? d.tempIntent : 0.2;
+  el('tempRecommend').value = d.tempRecommend != null ? d.tempRecommend : 0.7;
+  el('model').value = d.model || '';
+  el('baseUrl').value = d.baseUrl || '';
+  el('timeoutSeconds').value = d.timeoutSeconds != null ? d.timeoutSeconds : 30;
+  el('apiKey').value = '';
+  el('apiKey').placeholder = d.apiKeyMasked ? ('当前：' + d.apiKeyMasked) : '未配置';
+  el('clearApiKey').checked = false;
+  el('apiKeyMeta').textContent = '来源：' + (d.apiKeySource || 'none')
+    + (d.apiKeyConfigured ? ' · 已配置' : ' · 未配置');
+  quickButtons = Array.isArray(d.quickButtons) ? d.quickButtons.map(x => ({
+    id: x.id || ('q'+Math.random()),
+    label: x.label || '',
+    text: x.text || '',
+    enabled: x.enabled !== false
+  })) : [];
+  renderQuickButtons();
+}
+
+async function loadSettings(){
+  const r = await LovePage.api('/api/ai/settings');
+  if (r.code === 403) {
+    LovePage.toast(r.message || '仅做餐方可配置');
+    setTimeout(() => location.replace('/'), 800);
+    return;
+  }
+  if (r.code !== 200) {
+    LovePage.toast(r.message || '加载失败');
+    return;
+  }
+  fillForm(r.data);
+}
+
+async function saveSettings(){
+  const btn = el('btnSave');
+  btn.disabled = true;
+  try {
+    const body = {
+      displayName: val('displayName'),
+      userAddress: val('userAddress'),
+      avatarUrl: val('avatarUrl'),
+      heroDesc: el('heroDesc').value || '',
+      welcomeText: el('welcomeText').value || '',
+      systemPrompt: el('systemPrompt').value || '',
+      replyStyleHint: el('replyStyleHint').value || '',
+      maxHistory: Number(el('maxHistory').value || 12),
+      tempChat: Number(el('tempChat').value || 0.8),
+      tempIntent: Number(el('tempIntent').value || 0.2),
+      tempRecommend: Number(el('tempRecommend').value || 0.7),
+      model: val('model'),
+      baseUrl: val('baseUrl'),
+      timeoutSeconds: Number(el('timeoutSeconds').value || 30),
+      quickButtons: quickButtons,
+      clearApiKey: !!el('clearApiKey').checked
+    };
+    const key = el('apiKey').value || '';
+    if (key.trim()) body.apiKey = key.trim();
+    const r = await LovePage.api('/api/ai/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    if (r.code === 403) {
+      LovePage.toast(r.message || '仅做餐方可配置');
+      return;
+    }
+    if (r.code !== 200) {
+      LovePage.toast(r.message || '保存失败');
+      return;
+    }
+    LovePage.toast(r.message || '已保存');
+    fillForm(r.data);
+  } catch (e) {
+    LovePage.toast('网络异常');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+
+async function uploadXiaobuAvatar(file) {
+  if (!file) return;
+  if (file.size > 8 * 1024 * 1024) { LovePage.toast('图片请小于 8MB'); return; }
+  const btn = el('btnUploadAvatar');
+  if (btn) btn.disabled = true;
+  LovePage.toast('头像上传中…');
+  const fd = new FormData();
+  fd.append('file', file);
+  try {
+    const res = await fetch('/api/ai/settings/avatar', {
+      method: 'POST',
+      body: fd,
+      credentials: 'same-origin'
+    });
+    const r = await res.json().catch(() => ({ code: res.status, message: '上传失败' }));
+    if (r.code === 401) {
+      location.replace('/login?redirect=' + encodeURIComponent('/ai-settings'));
+      return;
+    }
+    if (r.code === 403) {
+      LovePage.toast(r.message || '仅做餐方可配置');
+      return;
+    }
+    if (r.code === 200 && r.data && r.data.avatarUrl) {
+      el('avatarUrl').value = r.data.avatarUrl;
+      const prev = el('avatarPreview');
+      if (prev) prev.src = r.data.avatarUrl + (r.data.avatarUrl.indexOf('?') >= 0 ? '&' : '?') + 't=' + Date.now();
+      LovePage.toast(r.message || '头像已更新');
+    } else {
+      LovePage.toast(r.message || '上传失败');
+    }
+  } catch (e) {
+    LovePage.toast('上传失败');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function onXiaobuAvatarPicked(input) {
+  const file = input && input.files && input.files[0];
+  input.value = '';
+  if (!file) return;
+  uploadXiaobuAvatar(file);
+}
+
+(async function () {
+  const u = await LovePage.ready({ chefOnly: true });
+  if (!u) return;
+  const fileInput = el('avatarFile');
+  if (fileInput) fileInput.addEventListener('change', (e) => onXiaobuAvatarPicked(e.target));
+  const pickBtn = el('btnUploadAvatar');
+  if (pickBtn) pickBtn.addEventListener('click', () => el('avatarFile') && el('avatarFile').click());
+  await loadSettings();
+})();
+</script>
+</body>
+</html>

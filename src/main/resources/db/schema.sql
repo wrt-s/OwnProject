@@ -261,12 +261,18 @@ INSERT INTO `dish` (`category_id`, `name`, `description`, `price_type`, `price`,
 (5, '西瓜切块', '清凉解暑，夏日必备', '爱心币', 1, 0, 0, '');
 
 -- 成就
-INSERT INTO `achievement` (`name`, `description`, `icon`, `condition_type`, `condition_value`, `reward`, `reward_coins`) VALUES
-('初来乍到', '完成第一次点单', '🎉', 'order_count', 1, '解锁粉色主题', 10),
-('吃货达人', '累计点单10次', '🍴', 'order_count', 10, '解锁专属称号', 30),
-('连续宠爱的第7天', '连续7天点单', '💕', 'consecutive_days', 7, '解锁特殊皮肤', 50),
-('甜品控', '尝试所有甜品', '🍰', 'try_all_dishes', 0, '解锁甜品师称号', 40),
-('宠妻狂魔', '累计点单50次', '👑', 'order_count', 50, '解锁最高荣誉', 100);
+INSERT INTO `achievement` (`name`, `description`, `icon`, `condition_type`, `condition_value`, `reward`, `reward_coins`, `target_role`, `category`) VALUES
+('第一顿', '完成第一次点单', '🎉', 'order_count', 1, '爱心币小奖励', 10, 'ORDERER', '点单日常'),
+('越点越香', '累计完成 10 次点单', '🍱', 'order_count', 10, '爱心币奖励', 30, 'ORDERER', '点单日常'),
+('一周食光', '连续 7 天都有点单', '☀️', 'consecutive_days', 7, '爱心币奖励', 50, 'ORDERER', '坚持小目标'),
+('菜单收集家', '菜单上的在售菜都点过一遍', '🧾', 'try_all_dishes', 0, '爱心币奖励', 40, 'ORDERER', '探索菜单'),
+('常驻餐桌', '累计完成 50 次点单', '🏡', 'order_count', 50, '爱心币大奖励', 100, 'ORDERER', '点单日常'),
+('半月食记', '累计完成 30 次点单', '📔', 'order_count', 30, '爱心币奖励', 50, 'ORDERER', '点单日常'),
+('百次餐桌', '累计完成 100 次点单', '🏅', 'order_count', 100, '爱心币大奖励', 120, 'ORDERER', '点单日常'),
+('开张大吉', '完成第 1 单出餐', '🍳', 'cook_count', 1, '爱心币小奖励', 10, 'CHEF', '做餐日常'),
+('炉火渐旺', '累计完成出餐 20 次', '🔥', 'cook_count', 20, '爱心币奖励', 40, 'CHEF', '做餐日常'),
+('七日掌勺', '连续 7 天都有完成出餐', '🗓️', 'cook_consecutive_days', 7, '爱心币奖励', 50, 'CHEF', '坚持小目标'),
+('百次掌勺', '累计完成出餐 100 次', '👨‍🍳', 'cook_count', 100, '爱心币大奖励', 100, 'CHEF', '做餐日常');
 
 -- 转盘奖品配置（总概率100%）
 INSERT INTO `lottery_prize` (`name`, `description`, `icon`, `prize_type`, `value`, `probability`, `sort_order`) VALUES

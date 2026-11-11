@@ -19,10 +19,10 @@ import java.util.Set;
 
 /**
  * 简易鉴权：
- * - 公开：登录、菜品/分类只读、静态资源
- * - 需登录：下单、取消、玩法、币操作等（业务层再用 Session 覆盖 client userId）
- * - 做餐方 CHEF：订单状态变更、看板、操作日志、加币、菜品写
- * - 点单方：菜品只读；看板返回 403 页面
+ * - 公开：登录、静态 css/js/img、App 版本检查、/uploads/apk/**
+ * - 需登录：菜品/分类、业务上传图、下单、取消、玩法、币操作等
+ * - 做餐方 CHEF：订单状态变更、看板、操作日志、加币、菜品删除/上下架
+ * - 点单方 ORDERER：可新增菜品、维护菜品图片与信息；看板返回 403 页面
  */
 @Component
 @RequiredArgsConstructor
@@ -34,7 +34,8 @@ public class AuthInterceptor implements HandlerInterceptor {
     private static final Set<String> PUBLIC_EXACT = Set.of(
             "/api/auth/login",
             "/api/auth/me",
-            "/api/wechat/callback"
+            "/api/wechat/callback",
+            "/api/app/version"
     );
 
     @Override
@@ -56,6 +57,18 @@ public class AuthInterceptor implements HandlerInterceptor {
             if (path.startsWith("/actuator")) {
                 writeJson(response, 401, "未授权");
                 return false;
+            }
+            // APK / 版本清单保持可匿名下载；其它业务上传图需登录（401，避免 <img> 被重定向到登录页 HTML）
+            if (isPublicApkUpload(path)) {
+                return true;
+            }
+            if (isBusinessUpload(path)) {
+                HttpSession uploadSession = request.getSession(false);
+                if (uploadSession == null || AuthService.sessionUserId(uploadSession) == null) {
+                    writeJson(response, 401, "请先登录");
+                    return false;
+                }
+                return true;
             }
             HttpSession session = request.getSession(false);
             if (session == null || AuthService.sessionUserId(session) == null) {
@@ -97,35 +110,35 @@ public class AuthInterceptor implements HandlerInterceptor {
 
     private boolean isPublicApi(String path, String method) {
         if (PUBLIC_EXACT.contains(path)) return true;
+        if (path.equals("/api/app/version")) return true;
         if (path.startsWith("/api/wechat/")) return true;
         if (path.equals("/api/auth/logout")) return true; // 允许未登录调用登出
 
-        // 菜品只读
-        if ("GET".equalsIgnoreCase(method)) {
-            if (path.equals("/api/dish/list")
-                    || path.equals("/api/dish/all")
-                    || path.equals("/api/dish/recommended")
-                    || path.equals("/api/dish/new")
-                    || path.equals("/api/dish/signature")
-                    || path.equals("/api/dish/surprise")
-                    || path.equals("/api/dish/filter")
-                    || path.startsWith("/api/dish/category/")
-                    || path.equals("/api/category/list")
-                    || path.equals("/api/category/all")) {
-                return true;
-            }
-        }
         return false;
+    }
+
+    /** App 更新包与 version.json，必须可匿名访问。 */
+    private boolean isPublicApkUpload(String path) {
+        return path.equals("/uploads/apk") || path.startsWith("/uploads/apk/");
+    }
+
+    /** 业务上传图（菜品、头像、心情等），不含 /uploads/apk/。 */
+    private boolean isBusinessUpload(String path) {
+        return path.equals("/uploads") || path.startsWith("/uploads/");
     }
 
     private boolean isChefOnlyPage(String path) {
         return path.equals("/dashboard") || path.startsWith("/dashboard/")
-                || path.equals("/family-location") || path.startsWith("/family-location/");
+                || path.equals("/family-location") || path.startsWith("/family-location/")
+                || path.equals("/ai-settings") || path.startsWith("/ai-settings/");
     }
 
     private String chefDenyMessage(String path) {
         if (path.startsWith("/family-location")) {
             return "仅做餐方可查看家人位置";
+        }
+        if (path.startsWith("/ai-settings")) {
+            return "仅做餐方可配置小布参数";
         }
         return "仅做餐方可查看数据看板";
     }
@@ -135,8 +148,8 @@ public class AuthInterceptor implements HandlerInterceptor {
         if (path.equals("/api/order/status") || path.equals("/api/order/list")) return true;
         if (path.startsWith("/api/order/dashboard")) return true;
 
-        // 菜品写：仅做餐方。点单方只读。
-        if (isDishWrite(path, method)) return true;
+        // 菜品删除/上下架：仅做餐方。新增、改图、更新信息：点单方与做餐方均可（需登录）
+        if (isChefOnlyDishWrite(path, method)) return true;
 
         // 给他人加币仅做餐方
         if (path.equals("/api/coin/add")) {
@@ -155,6 +168,10 @@ public class AuthInterceptor implements HandlerInterceptor {
         if (path.equals("/api/family-location/list") || path.startsWith("/api/family-location/list/")) {
             return true;
         }
+        // 小布参数管理仅做餐方
+        if (path.equals("/api/ai/settings") || path.startsWith("/api/ai/settings/")) {
+            return true;
+        }
         // 赚币任务：管理/确认仅做餐方
         if (path.equals("/api/reward-task/pending")
                 || path.equals("/api/reward-task/confirm")
@@ -167,19 +184,14 @@ public class AuthInterceptor implements HandlerInterceptor {
         return false;
     }
 
-    private boolean isDishWrite(String path, String method) {
+    /** 仅做餐方：删除菜品、上下架。新增/更新/上传与清除图片对点单方开放。 */
+    private boolean isChefOnlyDishWrite(String path, String method) {
         if (method == null || "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method)) {
             return false;
         }
-        return path.equals("/api/dish/add")
-                || path.equals("/api/dish/update")
-                || path.equals("/api/dish/toggleSoldOut")
-                || path.equals("/api/dish/uploadImage")
-                || path.equals("/api/dish/clearImage")
-                || path.startsWith("/api/dish/delete/")
-                || (path.startsWith("/api/dish/") && path.endsWith("/image"));
+        return path.equals("/api/dish/toggleSoldOut")
+                || path.startsWith("/api/dish/delete/");
     }
-
     private void writeHtmlDenied(HttpServletResponse response, String message) throws IOException {
         response.setStatus(403);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());

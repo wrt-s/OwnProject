@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
 import java.io.Serializable;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -49,6 +50,12 @@ public class Order implements Serializable {
      */
     @TableField(exist = false)
     private Map<String, Integer> currencyTotals;
+
+    /**
+     * 订单明细（仅接口返回，不写库）
+     */
+    @TableField(exist = false)
+    private List<OrderItem> items;
     
     /**
      * 状态：pending/cooking/ready/completed/cancelled（旧值 confirmed/received→pending，preparing→cooking，delivered→ready）

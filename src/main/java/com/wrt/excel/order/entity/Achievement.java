@@ -9,61 +9,45 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * 成就实体类
+ * 成就实体
  */
 @Data
 @TableName("achievement")
 public class Achievement {
     
-    /**
-     * 成就ID
-     */
     @TableId(type = IdType.AUTO)
     private Long id;
     
-    /**
-     * 成就名称
-     */
+    /** 成就名称 */
     private String name;
     
-    /**
-     * 成就描述
-     */
+    /** 成就描述 */
     private String description;
     
-    /**
-     * 图标emoji
-     */
+    /** 图标emoji */
     private String icon;
     
-    /**
-     * 条件类型：consecutive_days/try_all_dishes/order_count/special_dish
-     */
+    /** 条件类型：order_count/consecutive_days/try_all_dishes/special_dish/cook_count/cook_consecutive_days */
     private String conditionType;
     
-    /**
-     * 条件值
-     */
+    /** 条件值 */
     private Integer conditionValue;
     
-    /**
-     * 奖励描述
-     */
+    /** 奖励描述 */
     private String reward;
     
-    /**
-     * 奖励爱心币数量
-     */
+    /** 奖励爱心币数量 */
     private Integer rewardCoins;
+
+    /** 目标角色：ORDERER / CHEF / ALL */
+    private String targetRole;
+
+    /** 展示分类 */
+    private String category;
     
-    /**
-     * 是否启用
-     */
+    /** 是否启用 */
     private Integer isActive;
     
-    /**
-     * 创建时间
-     */
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "Asia/Shanghai")
     private LocalDateTime createdAt;
 }

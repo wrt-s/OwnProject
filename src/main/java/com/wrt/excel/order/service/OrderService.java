@@ -166,7 +166,8 @@ public class OrderService {
         order.setPriceSummary(priceSummary);
         order.setCurrencyTotals(new LinkedHashMap<>(totalsByType));
         order.setStatus("pending");
-        order.setRemark(request.getRemark());
+        String orderRemark = request.getRemark() == null ? null : request.getRemark().trim();
+        order.setRemark(orderRemark == null || orderRemark.isEmpty() ? null : orderRemark);
         order.setCreatedAt(LocalDateTime.now());
 
         orderMapper.insert(order);
@@ -290,7 +291,9 @@ public class OrderService {
         }
         for (Order order : orders) {
             if (order == null) continue;
-            applyPriceSummary(order, grouped.get(order.getId()));
+            List<OrderItem> orderItems = grouped.get(order.getId());
+            order.setItems(orderItems);
+            applyPriceSummary(order, orderItems);
         }
     }
 
@@ -429,6 +432,14 @@ public class OrderService {
             );
         } catch (Exception e) {
             log.error("发送App状态通知失败，但不影响订单状态更新: {}", e.getMessage());
+        }
+    
+        if ("completed".equals(status)) {
+            try {
+                achievementService.checkAfterOrderCompleted(order);
+            } catch (Exception e) {
+                log.error("出餐完成成就检查失败，但不影响订单状态更新: {}", e.getMessage());
+            }
         }
     }
     

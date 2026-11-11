@@ -109,6 +109,12 @@ public class PageController {
         return "ai-chat";
     }
 
+    /** 小布参数管理（仅做餐方，拦截器校验） */
+    @GetMapping("/ai-settings")
+    public String aiSettings() {
+        return "ai-settings";
+    }
+
     @GetMapping("/blindbox")
     public String blindbox() {
         return "blindbox";

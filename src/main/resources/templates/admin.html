@@ -29,8 +29,8 @@
 </div>
 
 <section class="admin-sec active" id="sec-dishes">
-  <div class="chef-write" id="dishWriteBar" style="margin-bottom:12px"><button class="lp-btn block" type="button" onclick="openDishModal()">＋ 新增菜品</button></div>
-  <p id="dishReadOnlyHint" style="display:none;font-size:12px;color:var(--muted);margin:0 0 10px">点单方仅可浏览菜单，改菜请让做餐方操作</p>
+  <div id="dishWriteBar" style="margin-bottom:12px"><button class="lp-btn block" type="button" onclick="openDishModal()">＋ 新增菜品</button></div>
+  <p id="dishReadOnlyHint" style="display:none;font-size:12px;color:var(--muted);margin:0 0 10px">点单方可新增菜品、维护图片与信息；上下架/删除仍需做餐方</p>
   <div class="lp-field"><input id="dishFilter" type="search" placeholder="搜索菜品" oninput="renderDishes()"></div>
   <div id="dishList" class="lp-list"><div class="lp-empty"><p>加载中…</p></div></div>
 </section>
@@ -132,25 +132,23 @@ let userId = null;
 function applyAdminRoleUI(){
   const chef = LovePage.isChef();
   document.body.classList.toggle('is-chef', chef);
-  // 点单方：仅菜品/分类；订单与日志仍仅做餐方
+  // 点单方：菜品/分类可写；订单与日志仍仅做餐方
   document.querySelectorAll('#adminTabs .lp-tab').forEach(t => {
     const tab = t.dataset.tab;
     if (tab === 'orders' || tab === 'logs') {
       t.style.display = chef ? '' : 'none';
     }
   });
-  document.querySelectorAll('.chef-write').forEach(el => {
-    el.style.display = chef ? '' : 'none';
-  });
+  const dishWriteBar = document.getElementById('dishWriteBar');
+  if (dishWriteBar) dishWriteBar.style.display = '';
   const hint = document.getElementById('dishReadOnlyHint');
   if (hint) hint.style.display = chef ? 'none' : 'block';
+  const title = document.querySelector('.sub-title');
+  if (title) title.textContent = chef ? '菜品后台' : '菜品管理';
   if (!chef) {
-    const title = document.querySelector('.sub-title');
-    if (title) title.textContent = '菜品浏览';
     if (typeof switchAdmin === 'function') switchAdmin('dishes');
   }
 }
-
 
 let dishes=[], categories=[], orders=[], orderFilter='all', editingDish=null, editingCat=null;
 const STATUS_MAP={pending:'待接单',cooking:'制作中',ready:'待取餐',completed:'已完成',cancelled:'已取消',canceled:'已取消'};
@@ -254,11 +252,11 @@ function renderDishes(){
         <div class="meta">${LovePage.escapeHtml(d.description||'')}</div>
       </div>
     </div>
-    ${LovePage.isChef()?`<div class="chef-write" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
       <button class="lp-btn sm ghost" type="button" onclick="editDish(${d.id})">编辑</button>
-      <button class="lp-btn sm" type="button" onclick="toggleSold(${d.id},${d.isSoldOut||0})">${sold?'上架':'下架'}</button>
-      <button class="lp-btn sm danger" type="button" onclick="deleteDish(${d.id})">删除</button>
-    </div>`:''}</div>`;
+      ${LovePage.isChef()?`<button class="lp-btn sm" type="button" onclick="toggleSold(${d.id},${d.isSoldOut||0})">${sold?'上架':'下架'}</button>
+      <button class="lp-btn sm danger" type="button" onclick="deleteDish(${d.id})">删除</button>`:''}
+    </div></div>`;
   }).join('');
 }
 function openDishModal(){
@@ -297,7 +295,7 @@ function editDish(id){
 }
 function closeDishModal(){ document.getElementById('dishModal').classList.remove('show'); }
 async function saveDish(){
-  if(!LovePage.isChef()){ LovePage.toast('仅做餐方可修改菜品'); return; }
+  // ORDERER+CHEF can add/edit/image; toggle/delete still chef
   const name=document.getElementById('dName').value.trim();
   const categoryId=Number(document.getElementById('dCat').value)||null;
   const price=Number(document.getElementById('dPrice').value)||0;
@@ -360,7 +358,16 @@ function renderOrders(){
     return `<div class="lp-item">
       <div class="row"><span class="title">#${LovePage.escapeHtml(String(o.orderNo||o.id))}</span><span class="status-pill status-${LovePage.escapeHtml(String(ns||''))}">${LovePage.escapeHtml(st)}</span></div>
       <div class="meta">${LovePage.escapeHtml(time)} · 用户 #${o.userId??'-'} · ${LovePage.escapeHtml(LovePage.formatOrderPrice(o))}</div>
-      <div class="meta">备注：${LovePage.escapeHtml(o.remark||'无')}</div>
+      ${(function(){
+        const items = o.items || o.orderItems || [];
+        if (!Array.isArray(items) || !items.length) return '';
+        return '<div class="meta" style="margin-top:6px">' + items.map(it => {
+          const name = LovePage.escapeHtml(it.dishName || it.name || '菜品');
+          const ir = String(it.remark || '').replace(/\s*\[币种:[^\]]+\]/g, '').trim();
+          return name + '×' + (it.quantity || 1) + (ir ? (' <span style="color:#B45309;font-weight:700">(' + LovePage.escapeHtml(ir) + ')</span>') : '');
+        }).join(' · ') + '</div>';
+      })()}
+      <div class="meta" style="${o.remark ? 'margin-top:8px;padding:6px 8px;background:#FEF3C7;border-radius:8px;color:#9A3412;font-weight:700' : 'margin-top:6px'}">下单备注：${LovePage.escapeHtml(o.remark||'无')}</div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">${btns}</div>
     </div>`;
   }).join('');

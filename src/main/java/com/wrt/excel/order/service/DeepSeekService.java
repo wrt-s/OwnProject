@@ -9,7 +9,6 @@ import com.wrt.excel.order.vo.DishVO;
 import io.netty.channel.ChannelOption;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
@@ -33,18 +32,26 @@ public class DeepSeekService {
 
     private final DishService dishService;
     private final ObjectMapper objectMapper;
+    private final AiBotConfigService aiBotConfigService;
 
-    @Value("${deepseek.api-key:}")
-    private String apiKey;
+    // deepseek.* 由 AiBotConfigService 读取（库表优先，yml/env 兜底）
 
-    @Value("${deepseek.base-url:https://api.deepseek.com}")
-    private String baseUrl;
 
-    @Value("${deepseek.model:deepseek-chat}")
-    private String model;
+    private String effectiveApiKey() {
+        return aiBotConfigService.getApiKey();
+    }
 
-    @Value("${deepseek.timeout-seconds:30}")
-    private int timeoutSeconds;
+    private String effectiveBaseUrl() {
+        return aiBotConfigService.getBaseUrl();
+    }
+
+    private String effectiveModel() {
+        return aiBotConfigService.getModel();
+    }
+
+    private int effectiveTimeoutSeconds() {
+        return aiBotConfigService.getTimeoutSeconds();
+    }
 
     /** 清晰匹配分数阈值：达到则自动加入购物车建议 */
     private static final double CLEAR_SCORE = 0.55;
@@ -65,7 +72,7 @@ public class DeepSeekService {
             return local;
         }
 
-        if (!StringUtils.hasText(apiKey)) {
+        if (!StringUtils.hasText(effectiveApiKey())) {
             out.put("ok", false);
             out.put("code", 503);
             out.put("message", "未配置 DEEPSEEK_API_KEY，无法使用一句话点单");
@@ -244,7 +251,7 @@ public class DeepSeekService {
      * 未配置 key 或调用失败时返回 null，由调用方回退随机。
      */
     public Map<String, Object> pickSurpriseDish() {
-        if (!StringUtils.hasText(apiKey)) {
+        if (!StringUtils.hasText(effectiveApiKey())) {
             return null;
         }
         List<DishVO> catalog = dishService.getAllDishes();
@@ -270,7 +277,7 @@ public class DeepSeekService {
         String user = "请为今天挑选一道惊喜菜。\n\n菜品目录(JSON)：" + catalogJson;
         String content;
         try {
-            content = callDeepSeekMessages(system, user, 0.7);
+            content = callDeepSeekMessages(system, user, aiBotConfigService.getTempRecommend());
         } catch (Exception e) {
             log.warn("DeepSeek 惊喜推荐失败: {}", e.toString());
             return null;
@@ -358,23 +365,23 @@ public class DeepSeekService {
                 - 不要输出除 JSON 以外的文字
                 """;
         String user = "用户说：" + userText + "\n\n菜品目录(JSON)：" + catalogJson;
-        return callDeepSeekMessages(system, user, 0.2);
+        return callDeepSeekMessages(system, user, aiBotConfigService.getTempIntent());
     }
 
     private String callDeepSeekMessages(String system, String user, double temperature) {
         HttpClient httpClient = HttpClient.create()
                 .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 8000)
-                .responseTimeout(Duration.ofSeconds(timeoutSeconds));
+                .responseTimeout(Duration.ofSeconds(effectiveTimeoutSeconds()));
 
         WebClient client = WebClient.builder()
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
-                .baseUrl(baseUrl.replaceAll("/$", ""))
-                .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
+                .baseUrl(effectiveBaseUrl().replaceAll("/$", ""))
+                .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + effectiveApiKey())
                 .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .build();
 
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("model", model);
+        body.put("model", effectiveModel());
         body.put("temperature", temperature);
         List<Map<String, String>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", system));
@@ -386,7 +393,7 @@ public class DeepSeekService {
                 .bodyValue(body)
                 .retrieve()
                 .bodyToMono(String.class)
-                .block(Duration.ofSeconds(timeoutSeconds + 5));
+                .block(Duration.ofSeconds(effectiveTimeoutSeconds() + 5));
 
         if (!StringUtils.hasText(raw)) {
             throw new IllegalStateException("DeepSeek 返回为空");
@@ -470,6 +477,15 @@ public class DeepSeekService {
             return null;
         }
         String compact = t.replaceAll("\\s+", "");
+        // 查询待办/订单/记事本由 chatXiaobu 的 meta intent 处理，避免误判成搜菜或写备忘
+        XiaobuSearchIntent.Hit localSearch = XiaobuSearchIntent.detect(t);
+        if (localSearch != null) {
+            boolean orderWrite = "query_orders".equals(localSearch.action)
+                    && (looksLikeAddIntent(t) || compact.contains("下单"));
+            if (!orderWrite) {
+                return null;
+            }
+        }
         // clear cart
         if (compact.contains("清空购物车") || compact.contains("清一下购物车")
                 || compact.contains("把购物车清") || compact.equals("清购物车")
@@ -607,22 +623,7 @@ public class DeepSeekService {
     }
 
 
-    private static final String XIAOBU_SYSTEM = """
-            你是「小布」，在 Love 小家里扮演温柔的餐方「布布」角色：陪着点单方说话，不要自称自己是真实人类；语气不端着、带点轻柔调侃。
-            点单方的名字叫「一二宝」。你要知道并可以自然地叫对方「一二宝」（或软软地「一二」）；不要编造、猜测或使用其它名字。
-            你知道这个家里有：爱心币、点餐、心情、纪念日这些能力；说话时可以自然提到它们，但不要编造用户没说过的隐私或事实。
-            回复短一点、暖一点，像一句话抱抱；句子少一点（通常 1～3 句），偶尔可带 emoji。
-            喜欢点单方一二宝；提到对方时可以偏软一点，不要说教。
-            不要自称 DeepSeek / AI 大模型，你就是小布这个人设。
-
-            【工具规则——非常重要】
-            你本身不能直接改购物车、余额、心情或纪念日。真正的操作只能由系统识别到可执行 action 后完成。
-            绝对禁止：在没有系统工具结果时宣称「已经加进购物车」「加好了」「已记录心情」「余额是××」等成功话术。
-            若用户只是在商量菜单、还没明确要你执行，可以温柔提议「要不要我帮你加进购物车？」，但不要假装已经加了。
-            若用户明确要求加菜/清空/搜索/记备忘/查币/记心情/问纪念日，系统会走工具；你这边若被问到「加好了吗」，只能说「我这边要系统确认后才能算数，你去点单页看购物车最准」。
-            只输出给用户看的纯文本回复，不要 markdown 代码块，不要 JSON。
-            关于菜单：你默认看不到完整点单目录。若本轮附带了【当前菜单】或菜品目录 JSON，推荐/报菜名只能用其中真实菜品，禁止编造目录外菜名；菜单为空时要诚实说明还没有上架的菜。
-            """;
+    // 人设改由 AiBotConfigService.getSystemPrompt() 热更新提供
 
     /**
      * 小布对话：支持多轮历史；点单类意图走 matchAndPrepareCart；币/心情/纪念日走 meta action；
@@ -638,7 +639,7 @@ public class DeepSeekService {
         }
         String text = userMessage.trim();
 
-        // 1) 币 / 心情 / 纪念日 —— 本地意图，必须由 Controller 读库后才能回成功话
+        // 1) 订单/待办/签到/成就/币/心情/纪念日 —— 本地意图，必须由 Controller 读库后才能回成功话
         Map<String, Object> meta = tryXiaobuMetaIntent(text);
         if (meta != null) {
             return meta;
@@ -709,7 +710,7 @@ public class DeepSeekService {
             }
         }
 
-        if (!StringUtils.hasText(apiKey)) {
+        if (!StringUtils.hasText(effectiveApiKey())) {
             out.put("ok", false);
             out.put("code", 503);
             out.put("message", "小布还没接通大脑（未配置 DEEPSEEK_API_KEY）。");
@@ -719,13 +720,13 @@ public class DeepSeekService {
         }
 
         try {
-            String chatSystem = XIAOBU_SYSTEM;
+            String chatSystem = aiBotConfigService.getSystemPrompt();
             String chatUser = text;
             if (looksLikeFoodChat(text)) {
                 String menuBlock = buildMenuContextBlock();
-                chatSystem = XIAOBU_SYSTEM + "\n\n" + menuBlock;
+                chatSystem = aiBotConfigService.getSystemPrompt() + "\n\n" + menuBlock;
             }
-            String reply = callDeepSeekChat(chatSystem, history, chatUser, 0.8);
+            String reply = callDeepSeekChat(chatSystem, history, chatUser, aiBotConfigService.getTempChat());
             reply = reply == null ? "" : reply.trim();
             if (reply.isEmpty()) {
                 reply = "嗯嗯，我在听，再跟我说细一点？";
@@ -901,7 +902,7 @@ public class DeepSeekService {
 
         List<Map<String, Object>> suggested = localSuggestDishes(catalog, 3);
 
-        if (!StringUtils.hasText(apiKey)) {
+        if (!StringUtils.hasText(effectiveApiKey())) {
             String names = suggested.stream()
                     .map(s -> String.valueOf(s.get("dishName")))
                     .collect(Collectors.joining("、"));
@@ -931,17 +932,19 @@ public class DeepSeekService {
             return out;
         }
 
+        String botName = aiBotConfigService.getDisplayName();
+        String userAddr = aiBotConfigService.getUserAddress();
         String system = """
-                你是「小布」（布布）。点单方叫「一二宝」。用户（一二宝）想根据【当前真实点单菜单】决定吃什么。
+                你是「%s」（布布）。点单方叫「%s」。用户（%s）想根据【当前真实点单菜单】决定吃什么。
                 硬性规则：
                 1) 只能推荐目录 JSON 里出现的菜名与 id，绝对禁止编造任何目录外菜品。
                 2) 通常推荐 2～4 道，每道一句话短理由；语气温柔，1～4 句，可带 emoji。
                 3) 只输出给用户看的纯文本，不要 JSON，不要 markdown 代码块。
                 4) 结尾可轻问要不要帮加进购物车，但不要假装已经加购成功。
-                """;
+                """.formatted(botName, userAddr, userAddr);
         String user = "用户说：" + userMessage + "\n\n当前菜单(JSON)：" + catalogJson;
         try {
-            String reply = callDeepSeekMessages(system, user, 0.7);
+            String reply = callDeepSeekMessages(system, user, aiBotConfigService.getTempRecommend());
             reply = reply == null ? "" : reply.trim();
             if (reply.isEmpty()) {
                 reply = fallbackMenuReply(suggested);
@@ -1029,7 +1032,10 @@ public class DeepSeekService {
                 "来一份", "来两份", "加点", "加购", "加一份", "加购", "加入购物车", "加到我的",
                 "帮我加", "加进购物车", "加到购物车", "放进购物车", "加菜", "加进去",
                 "爱心币", "余额", "多少币", "还有多少币", "币还剩",
-                "心情", "纪念日", "还有几天", "下一个纪念日", "距"
+                "心情", "纪念日", "还有几天", "下一个纪念日", "距",
+                "我的订单", "查订单", "最近订单", "订单列表", "待办", "代办",
+                "记事本", "笔记里", "备忘里",
+                "签到", "打卡", "成就", "徽章"
         };
         for (String k : keys) {
             if (t.contains(k)) return true;
@@ -1099,12 +1105,32 @@ public class DeepSeekService {
     }
 
     /**
-     * 查询爱心币 / 记心情 / 纪念日倒计时 —— 仅返回 action，由 Controller 读库后生成 reply。
+     * 查询订单/待办/记事本/签到/成就/爱心币 / 记心情 / 纪念日倒计时 —— 仅返回 action，由 Controller 读库后生成 reply。
      */
     private Map<String, Object> tryXiaobuMetaIntent(String text) {
         String t = text == null ? "" : text.trim();
         if (!StringUtils.hasText(t)) return null;
         String compact = t.replaceAll("\\s+", "");
+
+        // 待办 / 订单 / 记事本检索（避开「下单/加购」等写入意图）
+        XiaobuSearchIntent.Hit searchHit = XiaobuSearchIntent.detect(t);
+        if (searchHit != null) {
+            boolean orderWrite = "query_orders".equals(searchHit.action)
+                    && (looksLikeAddIntent(t) || compact.contains("下单"));
+            if (!orderWrite) {
+                return metaAction(searchHit.action, searchHit.status, searchHit.keyword);
+            }
+        }
+
+        // query_checkin（只查状态，不代签）
+        if (looksLikeQueryCheckin(compact)) {
+            return metaAction("query_checkin");
+        }
+
+        // query_achievements
+        if (looksLikeQueryAchievements(compact)) {
+            return metaAction("query_achievements");
+        }
 
         // query_coins
         if (compact.contains("爱心币") || compact.contains("余额") || compact.contains("多少币")
@@ -1170,6 +1196,46 @@ public class DeepSeekService {
         return null;
     }
 
+    private static Map<String, Object> metaAction(String action) {
+        return metaAction(action, null, null);
+    }
+
+    private static Map<String, Object> metaAction(String action, String status, String keyword) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("code", 200);
+        out.put("action", action);
+        out.put("message", action);
+        out.put("reply", "");
+        if (StringUtils.hasText(status)) out.put("status", status);
+        if (StringUtils.hasText(keyword)) out.put("keyword", keyword);
+        return out;
+    }
+
+    private static boolean looksLikeQueryCheckin(String compact) {
+        if (!StringUtils.hasText(compact)) return false;
+        String[] keys = {
+                "签到", "打卡", "连续签到", "今日签到", "今天签到", "有没有签",
+                "签了吗", "签到了吗", "签到状态", "签到情况", "补签"
+        };
+        for (String k : keys) {
+            if (compact.contains(k)) return true;
+        }
+        return false;
+    }
+
+    private static boolean looksLikeQueryAchievements(String compact) {
+        if (!StringUtils.hasText(compact)) return false;
+        String[] keys = {
+                "成就", "徽章", "解锁了哪些", "成就进度", "我的成就", "成就列表",
+                "成就概览", "有哪些成就", "查看成就"
+        };
+        for (String k : keys) {
+            if (compact.contains(k)) return true;
+        }
+        return false;
+    }
+
     private static String extractMoodCode(String text) {
         if (!StringUtils.hasText(text)) return null;
         // 固定 10 心情；别名映射到 code
@@ -1215,13 +1281,19 @@ public class DeepSeekService {
             JsonNode root = objectMapper.readTree(json);
             if (!root.has("action") || root.get("action").isNull()) return null;
             String action = root.get("action").asText("").trim();
-            if ("query_coins".equals(action) || "anni_countdown".equals(action)) {
+            if ("query_coins".equals(action) || "anni_countdown".equals(action)
+                    || "query_orders".equals(action) || "query_todos".equals(action)
+                    || "query_notes".equals(action)
+                    || "query_checkin".equals(action) || "query_achievements".equals(action)) {
                 Map<String, Object> out = new LinkedHashMap<>();
                 out.put("ok", true);
                 out.put("code", 200);
                 out.put("action", action);
                 if (root.has("keyword") && !root.get("keyword").isNull()) {
                     out.put("keyword", root.get("keyword").asText("").trim());
+                }
+                if (root.has("status") && !root.get("status").isNull()) {
+                    out.put("status", root.get("status").asText("").trim());
                 }
                 out.put("reply", "");
                 out.put("message", action);
@@ -1321,17 +1393,17 @@ public class DeepSeekService {
                                     String user, double temperature) {
         HttpClient httpClient = HttpClient.create()
                 .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 8000)
-                .responseTimeout(Duration.ofSeconds(timeoutSeconds));
+                .responseTimeout(Duration.ofSeconds(effectiveTimeoutSeconds()));
 
         WebClient client = WebClient.builder()
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
-                .baseUrl(baseUrl.replaceAll("/$", ""))
-                .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
+                .baseUrl(effectiveBaseUrl().replaceAll("/$", ""))
+                .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + effectiveApiKey())
                 .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .build();
 
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("model", model);
+        body.put("model", effectiveModel());
         body.put("temperature", temperature);
         List<Map<String, String>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", system));
@@ -1353,7 +1425,7 @@ public class DeepSeekService {
                 .bodyValue(body)
                 .retrieve()
                 .bodyToMono(String.class)
-                .block(Duration.ofSeconds(timeoutSeconds + 5));
+                .block(Duration.ofSeconds(effectiveTimeoutSeconds() + 5));
 
         if (!StringUtils.hasText(raw)) {
             throw new IllegalStateException("DeepSeek 返回为空");

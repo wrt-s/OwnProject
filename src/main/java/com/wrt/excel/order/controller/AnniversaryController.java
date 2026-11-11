@@ -38,6 +38,7 @@ public class AnniversaryController {
             Long familyId = AuthService.requireFamilyId(session);
             anniversary.setUserId(uid);
             anniversary.setFamilyId(familyId);
+            anniversary.setLastReminderSentAt(null);
             anniversaryService.addAnniversary(anniversary);
             result.put("code", 200);
             result.put("message", "添加纪念日成功 💕");
@@ -53,11 +54,12 @@ public class AnniversaryController {
     public Map<String, Object> updateAnniversary(@RequestBody Anniversary anniversary, HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
-            Long uid = AuthService.requireSessionUserId(session);
+            AuthService.requireSessionUserId(session);
             Anniversary existing = anniversaryService.getById(anniversary.getId());
             assertFamilyAccess(existing, session);
             anniversary.setUserId(existing.getUserId());
             anniversary.setFamilyId(existing.getFamilyId());
+            anniversary.setLastReminderSentAt(null);
             anniversaryService.updateAnniversary(anniversary);
             result.put("code", 200);
             result.put("message", "更新纪念日成功");
@@ -73,7 +75,7 @@ public class AnniversaryController {
     public Map<String, Object> deleteAnniversary(@PathVariable Long id, HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
-            Long uid = AuthService.requireSessionUserId(session);
+            AuthService.requireSessionUserId(session);
             assertFamilyAccess(anniversaryService.getById(id), session);
             anniversaryService.deleteAnniversary(id);
             result.put("code", 200);
@@ -116,6 +118,24 @@ public class AnniversaryController {
             result.put("data", upcoming);
         } catch (Exception e) {
             log.error("获取即将到来纪念日失败", e);
+            result.put("code", 500);
+            result.put("message", e.getMessage());
+        }
+        return result;
+    }
+
+    /** 手动发送提醒（测试 / 立刻提醒） */
+    @PostMapping("/remind/{id}")
+    public Map<String, Object> remindNow(@PathVariable Long id, HttpSession session) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            AuthService.requireSessionUserId(session);
+            assertFamilyAccess(anniversaryService.getById(id), session);
+            boolean ok = anniversaryService.sendReminderNow(id);
+            result.put("code", ok ? 200 : 500);
+            result.put("message", ok ? "提醒已发送" : "提醒发送失败");
+        } catch (Exception e) {
+            log.error("手动纪念日提醒失败", e);
             result.put("code", 500);
             result.put("message", e.getMessage());
         }

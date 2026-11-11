@@ -32,6 +32,8 @@ public class AppNotifyService {
     public static final String TYPE_NEW_ORDER = "NEW_ORDER";
     public static final String TYPE_STATUS = "STATUS";
     public static final String TYPE_CANCEL = "CANCEL";
+    public static final String TYPE_ANNIVERSARY = "ANNIVERSARY";
+    public static final String TYPE_TODO = "TODO";
 
     @Autowired
     private AppNotificationMapper notificationMapper;
@@ -170,6 +172,53 @@ public class AppNotifyService {
             log.error("App notify cancel failed (ignored): {}", e.getMessage());
         }
     }
+
+    /**
+     * 纪念日提醒：不受 APP_SYSTEM_NOTIFY_ENABLED 开关影响（订单系统通知仍可关闭）。
+     * 写入同家庭全部成员的站内通知，供 App 轮询 / LoveNative 弹出。
+     */
+    public void notifyAnniversary(Long familyId, String title, String body, String anniversaryId) {
+        try {
+            Long fid = familyId != null ? familyId : AuthService.DEFAULT_FAMILY_ID;
+            List<User> list = userMapper.selectList(new LambdaQueryWrapper<User>()
+                    .eq(User::getFamilyId, fid));
+            if (list == null || list.isEmpty()) {
+                list = userMapper.selectList(new LambdaQueryWrapper<User>().last("LIMIT 20"));
+            }
+            String t = title;
+            String b = body;
+            for (User u : list) {
+                if (u == null || u.getId() == null) continue;
+                insertOne(u.getId(), t, b, TYPE_ANNIVERSARY, anniversaryId);
+            }
+        } catch (Exception e) {
+            log.error("App notify anniversary failed (ignored): {}", e.getMessage());
+        }
+    }
+
+    /**
+     * 待办提醒：不受 APP_SYSTEM_NOTIFY_ENABLED 开关影响。
+     * 写入同家庭全部成员的站内通知，供 App 轮询 / LoveNative 弹出。
+     */
+    public void notifyTodo(Long familyId, String title, String body, String todoId) {
+        try {
+            Long fid = familyId != null ? familyId : AuthService.DEFAULT_FAMILY_ID;
+            List<User> list = userMapper.selectList(new LambdaQueryWrapper<User>()
+                    .eq(User::getFamilyId, fid));
+            if (list == null || list.isEmpty()) {
+                list = userMapper.selectList(new LambdaQueryWrapper<User>().last("LIMIT 20"));
+            }
+            String t = title;
+            String b = body;
+            for (User u : list) {
+                if (u == null || u.getId() == null) continue;
+                insertOne(u.getId(), t, b, TYPE_TODO, todoId);
+            }
+        } catch (Exception e) {
+            log.error("App notify todo failed (ignored): {}", e.getMessage());
+        }
+    }
+
 
     public long unreadCount(Long userId) {
         if (userId == null) return 0L;

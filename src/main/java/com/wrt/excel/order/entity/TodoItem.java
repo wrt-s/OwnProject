@@ -6,6 +6,7 @@ import lombok.Data;
 import java.io.Serializable;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 /**
  * 家庭待办事项实体
@@ -56,28 +57,39 @@ public class TodoItem implements Serializable {
      * 截止日期
      */
     private LocalDate dueDate;
+
+    /**
+     * 提前提醒天数（0=截止当天提醒）
+     */
+    private Integer reminderDays;
+
+    /**
+     * 是否开启提前提醒：1开启 0关闭
+     */
+    private Integer reminderEnabled;
+
+    /**
+     * 提醒时刻（几点几分，Asia/Shanghai）
+     */
+    @JsonFormat(pattern = "HH:mm")
+    private LocalTime reminderTime;
+
+    /**
+     * 上次提醒发送时间（同日去重）
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "Asia/Shanghai")
+    private LocalDateTime lastReminderSentAt;
+
+    /**
+     * 旧提醒状态：pending/sent/cancelled（兼容保留，调度不再依赖）
+     */
+    private String reminderStatus;
     
     /**
      * 完成时间
      */
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "Asia/Shanghai")
     private LocalDateTime completedAt;
-    
-    /**
-     * 是否开启提醒
-     */
-    private Boolean reminderEnabled;
-    
-    /**
-     * 提醒时间
-     */
-    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "Asia/Shanghai")
-    private LocalDateTime reminderTime;
-    
-    /**
-     * 提醒状态：pending/sent/cancelled
-     */
-    private String reminderStatus;
     
     /**
      * 创建时间

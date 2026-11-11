@@ -25,10 +25,11 @@ public class WebMvcAuthConfig implements WebMvcConfigurer {
         registry.addInterceptor(authInterceptor)
                 .addPathPatterns("/**")
                 .excludePathPatterns(
-                        "/css/**", "/js/**", "/images/**", "/uploads/**", "/favicon.ico",
+                        "/css/**", "/js/**", "/img/**", "/images/**", "/uploads/apk/**", "/favicon.ico",
                         "/error",
                         "/login",
-                        "/api/wechat/callback"
+                        "/api/wechat/callback",
+                        "/api/app/version"
                 );
     }
 

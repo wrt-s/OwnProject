@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -22,12 +22,12 @@
 
 <div class="lp-hero"><div class="emoji">✅</div><div class="desc">一起完成的小事也浪漫</div></div>
 <div class="lp-chips" id="todoFilters">
-  <button class="lp-chip active" data-f="all" type="button" onclick="filterByStatus('all')">全部</button>
-  <button class="lp-chip" data-f="pending" type="button" onclick="filterByStatus('pending')">待完成</button>
+  <button class="lp-chip" data-f="all" type="button" onclick="filterByStatus('all')">全部</button>
+  <button class="lp-chip active" data-f="pending" type="button" onclick="filterByStatus('pending')">待完成</button>
   <button class="lp-chip" data-f="done" type="button" onclick="filterByStatus('done')">已完成</button>
 </div>
 <div style="margin-bottom:12px"><button class="lp-btn block" type="button" onclick="showAddModal()">＋ 新建待办</button></div>
-<div id="todoList" class="lp-list"><div class="lp-empty"><div class="ico">⏳</div><p>加载中…</p></div></div>
+<div id="todoList" class="lp-list"><div class="lp-empty"><div class="ico">📝</div><p>加载中…</p></div></div>
 
 <div class="lp-modal-mask" id="todoModal" onclick="if(event.target===this)closeModal()">
   <div class="lp-modal" onclick="event.stopPropagation()">
@@ -44,6 +44,17 @@
     </div>
     <div class="lp-field"><label>截止日期</label><input id="todoDue" type="date"></div>
     <div class="lp-field"><label>备注</label><textarea id="todoRemark" placeholder="可选"></textarea></div>
+    <div class="lp-field" style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+      <label for="todoRemindOn" style="margin:0">开启提醒</label>
+      <input id="todoRemindOn" type="checkbox" style="width:20px;height:20px">
+    </div>
+    <div class="lp-field"><label>提前天数</label>
+      <input id="todoRemindDays" type="number" min="0" max="365" step="1" value="1" placeholder="0=截止当天">
+      <div style="font-size:12px;opacity:.65;margin-top:4px">相对截止日期提前 N 天；0 表示截止当天提醒</div>
+    </div>
+    <div class="lp-field"><label>提醒时间</label>
+      <input id="todoRemindTime" type="time" value="09:00">
+    </div>
     <button class="lp-btn block" type="button" onclick="saveTodo()">保存</button>
   </div>
 </div>
@@ -52,7 +63,7 @@
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="/js/love-page.js"></script>
-
+<script src="/js/love-app-notify.js?v=todo1"></script>
 <script>
 
 let userId = null;
@@ -60,17 +71,40 @@ let userId = null;
   const u = await LovePage.ready({ chefOnly: false });
   if (!u) return;
   userId = LovePage.getUserId();
+  if (window.LoveAppNotify && typeof LoveAppNotify.start === 'function') {
+    try { LoveAppNotify.start(); } catch (e) { console.warn(e); }
+  }
   if (typeof window.__afterAuth === 'function') await window.__afterAuth();
 })();
 
 
-let currentFilter = 'all';
+let currentFilter = 'pending';
 let editingId = null;
 function todoStatusLabel(s) {
   return ({ pending:'待完成', in_progress:'进行中', completed:'已完成', done:'已完成', CANCELLED:'已取消' })[s] || s || '';
 }
 function getPriorityText(p) {
   return ({ LOW:'低', MEDIUM:'中', HIGH:'高', low:'低', medium:'中', high:'高' })[p] || '中';
+}
+function formatRemindTime(t) {
+  if (!t) return '09:00';
+  if (typeof t === 'string') {
+    // compat: old DATETIME "yyyy-MM-dd HH:mm:ss" or "HH:mm:ss" / "HH:mm"
+    const s = t.trim();
+    if (s.length >= 16 && s.indexOf(' ') > 0) return s.slice(11, 16);
+    return s.slice(0, 5);
+  }
+  if (Array.isArray(t) && t.length >= 2) {
+    return String(t[0]).padStart(2,'0') + ':' + String(t[1]).padStart(2,'0');
+  }
+  return '09:00';
+}
+function remindMeta(t) {
+  const on = t.reminderEnabled == null ? false : (Number(t.reminderEnabled) !== 0 && t.reminderEnabled !== false);
+  if (!on) return '提醒已关';
+  const days = t.reminderDays != null ? t.reminderDays : 1;
+  const tm = formatRemindTime(t.reminderTime);
+  return days === 0 ? ('截止当天 ' + tm + ' 提醒') : ('提前 ' + days + ' 天 · ' + tm);
 }
 function filterByStatus(f) {
   currentFilter = f;
@@ -87,7 +121,7 @@ async function loadTodos() {
     const list = (r.code === 200 && (r.data?.list || r.data)) || [];
     const arr = Array.isArray(list) ? list : [];
     if (!arr.length) {
-      box.innerHTML = '<div class="lp-empty"><div class="ico">✅</div><p>暂无待办</p></div>';
+      box.innerHTML = '<div class="lp-empty"><div class="ico">📝</div><p>暂无待办</p></div>';
       return;
     }
     box.innerHTML = arr.map(t => {
@@ -96,19 +130,30 @@ async function loadTodos() {
       const done = t.status === 'done' || t.status === 'completed' || t.status === 'COMPLETED' || t.completed === true;
       const pri = getPriorityText(t.priority);
       const due = (t.dueDate || t.deadline || '').toString().slice(0,10);
+      const remindOn = t.reminderEnabled == null ? 0 : (Number(t.reminderEnabled) !== 0 && t.reminderEnabled !== false ? 1 : 0);
+      const remindDays = t.reminderDays != null ? t.reminderDays : 1;
+      const remindTime = formatRemindTime(t.reminderTime);
+      const editPayload = JSON.stringify({
+        id, title, priority: t.priority || 'MEDIUM', due,
+        remark: t.remark || t.note || t.description || '',
+        reminderEnabled: remindOn,
+        reminderDays: remindDays,
+        reminderTime: remindTime
+      });
       return `<div class="lp-item" style="opacity:${done?0.6:1}">
         <div class="row">
           <div style="min-width:0">
             <div class="title">${done?'✓ ':''}${LovePage.escapeHtml(title)}</div>
             <div class="meta">${todoStatusLabel(t.status)} · 优先级 ${pri}${due ? ' · 截止 ' + LovePage.escapeHtml(due) : ''}${t.assignee ? ' · ' + LovePage.escapeHtml(t.assignee) : ''}</div>
+            <div class="meta" style="margin-top:2px">🔔 ${LovePage.escapeHtml(remindMeta(t))}</div>
           </div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
           ${done
             ? `<button class="lp-btn sm ghost" type="button" onclick="reopenTodo(${id})">重新打开</button>`
             : `<button class="lp-btn sm" type="button" onclick="completeTodo(${id})">完成</button>
-               <button class="lp-btn sm ghost" type="button" onclick="remindTodo(${id})">提醒</button>`}
-          <button class="lp-btn sm ghost" type="button" onclick='editTodo(${JSON.stringify({id,title,priority:t.priority||"MEDIUM",due,remark:t.remark||t.note||""})})'>编辑</button>
+               <button class="lp-btn sm ghost" type="button" onclick="remindTodo(${id})">测提醒</button>`}
+          <button class="lp-btn sm ghost" type="button" onclick='editTodo(${editPayload})'>编辑</button>
           <button class="lp-btn sm danger" type="button" onclick="deleteTodo(${id})">删除</button>
         </div>
       </div>`;
@@ -125,6 +170,9 @@ function showAddModal() {
   document.getElementById('todoPriority').value = 'MEDIUM';
   document.getElementById('todoDue').value = '';
   document.getElementById('todoRemark').value = '';
+  document.getElementById('todoRemindOn').checked = false;
+  document.getElementById('todoRemindDays').value = '1';
+  document.getElementById('todoRemindTime').value = '09:00';
   document.getElementById('todoModal').classList.add('show');
 }
 function editTodo(t) {
@@ -134,6 +182,9 @@ function editTodo(t) {
   document.getElementById('todoPriority').value = (t.priority || 'MEDIUM').toUpperCase();
   document.getElementById('todoDue').value = t.due || '';
   document.getElementById('todoRemark').value = t.remark || '';
+  document.getElementById('todoRemindOn').checked = t.reminderEnabled == null ? false : Number(t.reminderEnabled) !== 0;
+  document.getElementById('todoRemindDays').value = t.reminderDays != null ? t.reminderDays : 1;
+  document.getElementById('todoRemindTime').value = formatRemindTime(t.reminderTime) || '09:00';
   document.getElementById('todoModal').classList.add('show');
 }
 function closeModal(){ document.getElementById('todoModal').classList.remove('show'); }
@@ -142,8 +193,19 @@ async function saveTodo() {
   const priority = document.getElementById('todoPriority').value;
   const dueDate = document.getElementById('todoDue').value;
   const remark = document.getElementById('todoRemark').value.trim();
+  const reminderEnabled = document.getElementById('todoRemindOn').checked ? 1 : 0;
+  let reminderDays = parseInt(document.getElementById('todoRemindDays').value, 10);
+  if (Number.isNaN(reminderDays)) reminderDays = 1;
+  reminderDays = Math.max(0, Math.min(365, reminderDays));
+  let reminderTime = document.getElementById('todoRemindTime').value || '09:00';
   if (!title) { LovePage.toast('请填写内容'); return; }
-  const payload = { userId, title, description: remark || '', content: title, priority: (priority||'MEDIUM').toLowerCase(), dueDate: dueDate || null, remark };
+  if (reminderEnabled && !dueDate) { LovePage.toast('开启提醒需要设置截止日期'); return; }
+  const payload = {
+    userId, title, description: remark || '', content: title,
+    priority: (priority||'MEDIUM').toLowerCase(),
+    dueDate: dueDate || null, remark,
+    reminderEnabled, reminderDays, reminderTime
+  };
   const url = editingId ? '/api/todo/update' : '/api/todo/add';
   if (editingId) payload.id = editingId;
   try {

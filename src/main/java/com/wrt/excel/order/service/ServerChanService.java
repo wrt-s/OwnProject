@@ -79,7 +79,33 @@ public class ServerChanService {
         }
     }
     
-    /**
+        /**
+     * 发送纪念日提醒
+     */
+    public boolean sendAnniversaryReminder(String name, String date, int daysUntil, String type) {
+        String safeName = (name == null || name.isBlank()) ? "纪念日" : name.trim();
+        String title = daysUntil == 0
+                ? ("💕 今天是「" + safeName + "」")
+                : ("💕 纪念日提醒: " + safeName + " 还有 " + daysUntil + " 天");
+
+        StringBuilder description = new StringBuilder();
+        description.append("## 纪念日提醒\n\n");
+        description.append("**名称**: ").append(safeName).append("\n\n");
+        if (date != null && !date.isEmpty()) {
+            description.append("**日期**: ").append(date).append("\n\n");
+        }
+        if (type != null && !type.isEmpty()) {
+            description.append("**类型**: ").append(type).append("\n\n");
+        }
+        if (daysUntil == 0) {
+            description.append("> 🎉 就是今天，别忘了哦～");
+        } else {
+            description.append("> ⏰ 还有 **").append(daysUntil).append("** 天，提前准备一下吧～");
+        }
+        return sendNotification(title, description.toString());
+    }
+
+/**
      * 发送待办提醒
      * @param todoTitle 待办标题
      * @param assignee 负责人
@@ -88,31 +114,56 @@ public class ServerChanService {
      * @return 是否发送成功
      */
     public boolean sendTodoReminder(String todoTitle, String assignee, String dueDate, String priority) {
-        String title = "📋 待办提醒: " + todoTitle;
-        
+        return sendTodoReminder(todoTitle, assignee, dueDate, priority, null);
+    }
+
+    /**
+     * 发送待办提醒（含距离截止天数，供定时/测试推送）
+     */
+    public boolean sendTodoReminder(String todoTitle, String assignee, String dueDate, String priority, Integer daysUntil) {
+        String safeTitle = (todoTitle == null || todoTitle.isBlank()) ? "待办" : todoTitle.trim();
+        String title;
+        if (daysUntil != null && daysUntil == 0) {
+            title = "📋 今天截止「" + safeTitle + "」";
+        } else if (daysUntil != null && daysUntil > 0) {
+            title = "📋 待办提醒: " + safeTitle + " 还有 " + daysUntil + " 天";
+        } else {
+            title = "📋 待办提醒: " + safeTitle;
+        }
+
         StringBuilder description = new StringBuilder();
         description.append("## 待办事项提醒\n\n");
-        description.append("**标题**: ").append(todoTitle).append("\n\n");
-        
+        description.append("**标题**: ").append(safeTitle).append("\n\n");
+
         if (assignee != null && !assignee.isEmpty()) {
             description.append("**负责人**: ").append(assignee).append("\n\n");
         }
-        
+
         if (dueDate != null && !dueDate.isEmpty()) {
             description.append("**截止日期**: ").append(dueDate).append("\n\n");
         }
-        
+
         if (priority != null && !priority.isEmpty()) {
             String priorityText = getPriorityText(priority);
             description.append("**优先级**: ").append(priorityText).append("\n\n");
         }
-        
-        description.append("> ⏰ 请及时处理哦！");
-        
+
+        if (daysUntil != null) {
+            if (daysUntil == 0) {
+                description.append("> ⏰ 就是今天截止，别忘了哦～");
+            } else if (daysUntil > 0) {
+                description.append("> ⏰ 还有 **").append(daysUntil).append("** 天，提前准备一下吧～");
+            } else {
+                description.append("> ⚠️ 已过期 ").append(-daysUntil).append(" 天");
+            }
+        } else {
+            description.append("> ⏰ 请及时处理哦！");
+        }
+
         return sendNotification(title, description.toString());
     }
-    
-    /**
+
+/**
      * 发送订单状态变更通知
      * @param orderNo 订单号
      * @param oldStatus 原状态

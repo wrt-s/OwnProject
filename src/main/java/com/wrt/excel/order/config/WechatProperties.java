@@ -19,4 +19,8 @@ public class WechatProperties {
     private String ordererOpenid = "";
     private String templateNewOrder = "";
     private String templateStatus = "";
+    /** Optional; blank = skip anniversary WeChat push (ServerChan/AppNotify still run). */
+    private String templateAnniversary = "";
+    /** Optional todo template; blank falls back to templateAnniversary. */
+    private String templateTodo = "";
 }

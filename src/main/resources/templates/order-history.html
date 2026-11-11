@@ -79,14 +79,17 @@ async function viewOrderDetail(orderId){
     const payload=r.data;
     const o=payload.order||payload;
     const items=payload.items||o.items||o.orderItems||[];
-    const itemsHtml=items.map(it=>`<div class="meta" style="display:flex;justify-content:space-between;padding:6px 0"><span>${LovePage.escapeHtml(it.dishName||it.name||'')} ×${it.quantity||1}</span><span>${it.price??it.amount??''}</span></div>`).join('')||'<div class="meta">无明细</div>';
+    const itemsHtml=items.map(it=>{
+      const ir=String(it.remark||'').replace(/\s*\[币种:[^\]]+\]/g,'').trim();
+      return `<div class="meta" style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;flex-wrap:wrap"><span>${LovePage.escapeHtml(it.dishName||it.name||'')} ×${it.quantity||1}${ir?` <span style="color:#B45309;font-weight:700">(${LovePage.escapeHtml(ir)})</span>`:''}</span><span>${it.price??it.amount??''}</span></div>`;
+    }).join('')||'<div class="meta">无明细</div>';
     document.getElementById('detailBody').innerHTML=`
       <div class="lp-card" style="margin:0;box-shadow:none;border:none;padding:0">
         <div class="title">订单 ${LovePage.escapeHtml(String(o.orderNo||('#'+o.id)))}</div>
         <div class="meta" style="margin:8px 0">订单号：${LovePage.escapeHtml(String(o.orderNo||'-'))}</div>
         <div class="meta" style="margin:8px 0">状态：${LovePage.escapeHtml(statusLabel(o.status)||o.status||'未知')}${o.userId!=null?' · 用户 #'+o.userId:''}</div>
         ${(function(){ const fr=o.completedAt||o.finishTime||o.finishedAt||(normalizeStatus(o.status)==='completed'?(o.updatedAt||o.updateTime):null); if(!fr) return ''; const t=String(fr).slice(0,19).replace('T',' '); return '<div class="meta">完成时间：'+LovePage.escapeHtml(t)+'</div>'; })()}
-        <div class="meta">备注：${LovePage.escapeHtml(o.remark||'无')}</div>
+        <div class="meta" style="${o.remark ? 'margin:8px 0;padding:8px 10px;background:#FEF3C7;border-radius:8px;color:#9A3412;font-weight:700' : 'margin:8px 0'}">下单备注：${LovePage.escapeHtml(o.remark||'无')}</div>
         <hr style="border:none;border-top:1px dashed var(--rose-line);margin:10px 0">
         ${itemsHtml}
         <div style="margin-top:10px;font-weight:800;color:var(--rose)">合计 ${LovePage.escapeHtml(LovePage.formatOrderPrice(o))}</div>

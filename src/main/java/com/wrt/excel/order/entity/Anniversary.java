@@ -6,6 +6,7 @@ import lombok.Data;
 import java.io.Serializable;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 /**
  * 纪念日实体
@@ -48,9 +49,26 @@ public class Anniversary implements Serializable {
     private String description;
     
     /**
-     * 提前提醒天数
+     * 提前提醒天数（0=当天提醒）
      */
     private Integer reminderDays;
+
+    /**
+     * 是否开启提前提醒：1开启 0关闭
+     */
+    private Integer reminderEnabled;
+
+    /**
+     * 提醒时刻（几点几分，Asia/Shanghai）
+     */
+    @JsonFormat(pattern = "HH:mm")
+    private LocalTime reminderTime;
+
+    /**
+     * 上次提醒发送时间（同日去重）
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "Asia/Shanghai")
+    private LocalDateTime lastReminderSentAt;
     
     /**
      * 是否启用

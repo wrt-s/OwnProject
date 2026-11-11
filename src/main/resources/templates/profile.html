@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#FCE8EE">
 <title>个人资料 · Love</title>
-<link rel="stylesheet" href="/css/love.css?v=profile1">
+<link rel="stylesheet" href="/css/love.css?v=profile3">
 <style>
-.profile-avatar-wrap { text-align: center; padding: 8px 0 4px; }
+.profile-avatar-wrap { text-align: center; padding: 8px 0 4px; position: relative; }
+.profile-avatar-label { display: inline-block; cursor: pointer; margin: 0; }
 .profile-avatar {
   width: 88px; height: 88px; margin: 0 auto;
   border-radius: 28px;
@@ -37,9 +38,11 @@
   <main class="sub-body">
     <div class="lp-card">
       <div class="profile-avatar-wrap">
-        <button type="button" class="profile-avatar" id="avatarBtn" aria-label="更换头像">💕</button>
+        <label class="profile-avatar-label" for="avatarFile" aria-label="更换头像">
+          <span class="profile-avatar" id="avatarBtn" role="img">💕</span>
+          <input id="avatarFile" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;z-index:-1" tabindex="-1" aria-hidden="true">
+        </label>
         <div class="profile-avatar-hint">点击头像更换，会裁成正方形</div>
-        <input id="avatarFile" type="file" accept="image/*" hidden>
       </div>
     </div>
 
@@ -77,10 +80,21 @@
       <button type="button" class="lp-btn" id="pwdBtn" style="width:100%" onclick="savePassword()">确认修改</button>
       <div class="profile-avatar-hint" style="text-align:left;margin-top:10px">修改成功后保持登录，下次请使用新密码。</div>
     </div>
+
+    <div class="lp-card" id="settingsCard">
+      <h3>设置</h3>
+      <div class="lp-field" id="appVersionField" style="display:none">
+        <label>当前版本</label>
+        <div class="profile-phone" id="appVersionText">—</div>
+      </div>
+      <button type="button" class="lp-btn" id="checkUpdateBtn" style="width:100%;display:none" onclick="checkNativeUpdate()">检查更新</button>
+      <a class="lp-btn" id="downloadAppBtn" href="http://47.102.84.75/uploads/apk/Love-1.1.1-bubu.apk" style="width:100%;display:none;text-align:center;text-decoration:none;box-sizing:border-box">下载 App</a>
+      <div class="profile-avatar-hint" id="settingsHint" style="text-align:left;margin-top:10px"></div>
+    </div>
   </main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/js/love-page.js?v=profile1"></script>
+<script src="/js/love-page.js?v=profile3"></script>
 <script>
 function paintAvatar(url) {
   const el = document.getElementById('avatarBtn');
@@ -174,8 +188,8 @@ async function cropSquare(file) {
 }
 
 async function uploadAvatar(file) {
-  const btn = document.getElementById('avatarBtn');
-  btn.disabled = true;
+  const label = document.querySelector('.profile-avatar-label');
+  if (label) label.style.pointerEvents = 'none';
   LovePage.toast('头像上传中…');
   const fd = new FormData();
   fd.append('file', file);
@@ -196,7 +210,7 @@ async function uploadAvatar(file) {
   } catch (e) {
     LovePage.toast('上传失败');
   } finally {
-    btn.disabled = false;
+    if (label) label.style.pointerEvents = '';
   }
 }
 
@@ -242,15 +256,73 @@ async function savePassword() {
   }
 }
 
-document.getElementById('avatarBtn').addEventListener('click', () => {
-  document.getElementById('avatarFile').click();
-});
+// label[for=avatarFile] opens the picker; no programmatic click needed
 document.getElementById('avatarFile').addEventListener('change', (e) => onAvatarPicked(e.target));
+
+function isLoveApp() {
+  return !!(window.LoveNative);
+}
+
+function checkNativeUpdate() {
+  try {
+    if (window.LoveNative && LoveNative.checkUpdate) {
+      LoveNative.checkUpdate();
+    } else {
+      LovePage.toast('请在布布大厨 App 内使用');
+    }
+  } catch (e) {
+    LovePage.toast('检查更新失败');
+  }
+}
+
+async function resolveApkUrl() {
+  const fallback = 'http://47.102.84.75/uploads/apk/Love-1.1.1-bubu.apk';
+  try {
+    const res = await fetch('/api/app/version', { credentials: 'omit' });
+    const r = await res.json().catch(() => null);
+    if (!r) return fallback;
+    const url = (r.data && r.data.apkUrl) || r.apkUrl;
+    return url || fallback;
+  } catch (e) {
+    return fallback;
+  }
+}
+
+async function paintSettingsCard() {
+  const versionField = document.getElementById('appVersionField');
+  const checkBtn = document.getElementById('checkUpdateBtn');
+  const downloadBtn = document.getElementById('downloadAppBtn');
+  const hint = document.getElementById('settingsHint');
+  const inApp = isLoveApp() && typeof LoveNative.getAppVersion === 'function';
+
+  if (inApp) {
+    if (versionField) versionField.style.display = '';
+    if (checkBtn) checkBtn.style.display = '';
+    if (downloadBtn) downloadBtn.style.display = 'none';
+    if (hint) hint.textContent = '可检查并安装新版本。';
+    try {
+      let text = LoveNative.getAppVersion() || '';
+      if (LoveNative.getVersionCode) text += ' (' + LoveNative.getVersionCode() + ')';
+      const el = document.getElementById('appVersionText');
+      if (el) el.textContent = text || '—';
+    } catch (e) {}
+  } else {
+    if (versionField) versionField.style.display = 'none';
+    if (checkBtn) checkBtn.style.display = 'none';
+    if (downloadBtn) {
+      downloadBtn.style.display = '';
+      downloadBtn.href = await resolveApkUrl();
+    }
+    if (hint) hint.textContent = '浏览器访问时可下载安装布布大厨 App。';
+  }
+}
 
 (async function () {
   const u = await LovePage.ready({ chefOnly: false });
   if (!u) return;
   applyUser(u);
+  paintSettingsCard();
+  setTimeout(paintSettingsCard, 800);
 })();
 </script>
 </body>

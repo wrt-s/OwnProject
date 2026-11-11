@@ -1,0 +1,8 @@
+{
+    "versionCode":  13,
+    "versionName":  "1.1.2-bubu",
+    "apkUrl":  "http://47.102.84.75/uploads/apk/Love-1.1.2-bubu.apk",
+    "forceUpdate":  false,
+    "changelog":  "布布大厨 1.1.2：主入口改为 80 端口；成就模块改版（常驻餐桌替代宠妻狂魔，区分点单/做餐）。",
+    "sha256":  ""
+}
