@@ -3,14 +3,27 @@ package com.wrt.excel.order.controller;
 import com.wrt.excel.order.entity.Anniversary;
 import com.wrt.excel.order.entity.MoodLog;
 import com.wrt.excel.order.entity.Notebook;
+import com.wrt.excel.order.entity.Order;
+import com.wrt.excel.order.entity.OrderItem;
+import com.wrt.excel.order.entity.TodoItem;
 import com.wrt.excel.order.entity.User;
+import com.wrt.excel.order.service.AchievementService;
 import com.wrt.excel.order.service.AnniversaryService;
+import com.wrt.excel.order.service.AiBotConfigService;
 import com.wrt.excel.order.service.AuthService;
+import com.wrt.excel.order.service.CheckinService;
 import com.wrt.excel.order.service.CoinService;
 import com.wrt.excel.order.service.DeepSeekService;
 import com.wrt.excel.order.service.MoodService;
 import com.wrt.excel.order.service.NotebookService;
+import com.wrt.excel.order.service.OrderService;
+import com.wrt.excel.order.service.TodoService;
+import com.wrt.excel.order.service.XiaobuSearchIntent;
+import com.wrt.excel.order.util.ClientIp;
+import com.wrt.excel.system.exception.RateLimitExceededException;
 import com.wrt.excel.system.interfance.OperationLogAnnotation;
+import com.wrt.excel.system.service.LoveRateLimitService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,6 +31,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
+import java.util.Locale;
 
 /**
  * 小布 AI 对话：闲聊 + 点单/备忘/爱心币/心情/纪念日工具（必须真实读库/写库后才能宣称成功）。
@@ -30,7 +44,6 @@ import java.util.*;
 public class AiChatController {
 
     private static final String SESSION_HISTORY = "XIAOBU_CHAT_HISTORY";
-    private static final int MAX_HISTORY = 12; // 6 轮
 
     private final DeepSeekService deepSeekService;
     private final NotebookService notebookService;
@@ -38,6 +51,12 @@ public class AiChatController {
     private final MoodService moodService;
     private final AnniversaryService anniversaryService;
     private final AuthService authService;
+    private final AiBotConfigService aiBotConfigService;
+    private final OrderService orderService;
+    private final TodoService todoService;
+    private final CheckinService checkinService;
+    private final AchievementService achievementService;
+    private final LoveRateLimitService loveRateLimitService;
 
     /**
      * POST /api/ai/chat
@@ -52,10 +71,10 @@ public class AiChatController {
             recordResult = false
     )
     @SuppressWarnings("unchecked")
-    public Map<String, Object> chat(@RequestBody Map<String, Object> body, HttpSession session) {
+    public Map<String, Object> chat(@RequestBody Map<String, Object> body, HttpSession session,
+                                     HttpServletRequest request) {
         Map<String, Object> result = new HashMap<>();
         try {
-            AuthService.requireSessionUserId(session);
             String message = body == null || body.get("message") == null
                     ? "" : String.valueOf(body.get("message")).trim();
             if (!StringUtils.hasText(message)) {
@@ -63,6 +82,8 @@ public class AiChatController {
                 result.put("message", "先跟小布说点什么呀。");
                 return result;
             }
+            loveRateLimitService.assertChatAllowed(AuthService.sessionUserId(session), ClientIp.from(request));
+            AuthService.requireSessionUserId(session);
             if (message.length() > 500) {
                 message = message.substring(0, 500);
             }
@@ -95,8 +116,9 @@ public class AiChatController {
                     }
                 }
             }
-            if (history.size() > MAX_HISTORY) {
-                history = new ArrayList<>(history.subList(history.size() - MAX_HISTORY, history.size()));
+            int maxHistory = aiBotConfigService.getMaxHistory();
+            if (history.size() > maxHistory) {
+                history = new ArrayList<>(history.subList(history.size() - maxHistory, history.size()));
             }
 
             Map<String, Object> chatOut = deepSeekService.chatXiaobu(message, history);
@@ -107,7 +129,7 @@ public class AiChatController {
             result.put("message", chatOut.get("message"));
 
             Map<String, Object> data = new LinkedHashMap<>();
-            data.put("assistant", "小布");
+            data.put("assistant", aiBotConfigService.getDisplayName());
             data.put("reply", chatOut.get("reply"));
 
             String action = chatOut.get("action") == null ? null : String.valueOf(chatOut.get("action"));
@@ -182,6 +204,16 @@ public class AiChatController {
                     applySaveMood(session, chatOut, data);
                 } else if ("anni_countdown".equals(action)) {
                     applyAnniCountdown(session, chatOut, data);
+                } else if ("query_orders".equals(action)) {
+                    applyQueryOrders(session, chatOut, data);
+                } else if ("query_todos".equals(action)) {
+                    applyQueryTodos(session, chatOut, data);
+                } else if ("query_notes".equals(action)) {
+                    applyQueryNotes(session, chatOut, data);
+                } else if ("query_checkin".equals(action)) {
+                    applyQueryCheckin(session, data);
+                } else if ("query_achievements".equals(action)) {
+                    applyQueryAchievements(session, data);
                 }
             } else {
                 data.put("action", "chat");
@@ -209,8 +241,9 @@ public class AiChatController {
             if (StringUtils.hasText(reply)) {
                 next.add(Map.of("role", "assistant", "content", reply));
             }
-            if (next.size() > MAX_HISTORY) {
-                next = new ArrayList<>(next.subList(next.size() - MAX_HISTORY, next.size()));
+            int maxHistorySave = aiBotConfigService.getMaxHistory();
+            if (next.size() > maxHistorySave) {
+                next = new ArrayList<>(next.subList(next.size() - maxHistorySave, next.size()));
             }
             session.setAttribute(SESSION_HISTORY, next);
             data.put("historySize", next.size());
@@ -220,6 +253,8 @@ public class AiChatController {
                 result.put("message", "ok");
             }
             return result;
+        } catch (RateLimitExceededException e) {
+            throw e;
         } catch (Exception e) {
             log.error("小布对话失败", e);
             result.put("code", 500);
@@ -314,6 +349,435 @@ public class AiChatController {
         }
     }
 
+   private void applyQueryOrders(HttpSession session, Map<String, Object> chatOut, Map<String, Object> data) {
+        Long uid = AuthService.requireSessionUserId(session);
+        boolean chef = AuthService.isChefSession(session);
+        // ORDERER 只看自己的；CHEF 沿用 /api/order/list 可见范围
+        List<Order> orders = chef ? orderService.getAllOrders() : orderService.getUserOrders(uid);
+        if (orders == null) orders = List.of();
+        String keyword = strVal(chatOut, "keyword");
+        String status = strVal(chatOut, "status");
+
+        List<Order> matched = new ArrayList<>();
+        for (Order o : orders) {
+            if (o == null) continue;
+            if (!XiaobuSearchIntent.orderStatusMatches(o.getStatus(), status)) continue;
+            if (StringUtils.hasText(keyword) && !orderMatchesKeyword(o, keyword)) continue;
+            matched.add(o);
+        }
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        int limit = StringUtils.hasText(keyword) || StringUtils.hasText(status) ? 10 : 5;
+        for (Order o : matched) {
+            if (rows.size() >= limit) break;
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", o.getId());
+            row.put("orderNo", o.getOrderNo());
+            row.put("status", o.getStatus());
+            row.put("statusLabel", orderStatusLabel(o.getStatus()));
+            String summary = o.getPriceSummary();
+            if (!StringUtils.hasText(summary) && o.getTotalPrice() != null) {
+                summary = o.getTotalPrice() + " 爱心币";
+            }
+            row.put("priceSummary", summary);
+            row.put("dishes", orderDishesSummary(o, 4));
+            row.put("createdAt", o.getCreatedAt() == null ? null : o.getCreatedAt().toString());
+            rows.add(row);
+        }
+        data.put("orders", rows);
+        data.put("total", orders.size());
+        data.put("matchedCount", matched.size());
+        data.put("keyword", keyword);
+        data.put("status", status);
+        data.put("scope", chef ? "chef" : "self");
+        data.put("navigate", "/order-history");
+
+        if (orders.isEmpty()) {
+            data.put("reply", chef
+                    ? "暂时还没有订单呢。有人下单后我会在订单页帮你盯着～"
+                    : "你还没有订单呢。想吃的话去点单页挑几道，或者跟我说菜名，我帮你加进购物车～");
+            return;
+        }
+        if (matched.isEmpty()) {
+            data.put("reply", "我查过" + orderFilterDesc(status, chef) + "啦，"
+                    + (StringUtils.hasText(keyword) ? "没有和「" + keyword + "」有关的订单。" : "没有符合条件的订单。")
+                    + "要不去「订单」页再翻一眼？");
+            return;
+        }
+
+        StringBuilder sb = new StringBuilder();
+        if (StringUtils.hasText(keyword) || StringUtils.hasText(status)) {
+            sb.append("查过啦，").append(orderFilterDesc(status, chef));
+            if (StringUtils.hasText(keyword)) {
+                sb.append("里和「").append(keyword).append("」有关的有 ").append(matched.size()).append(" 单");
+            } else {
+                sb.append("一共 ").append(matched.size()).append(" 单");
+            }
+            sb.append("：");
+        } else if (chef) {
+            sb.append("查过啦，一共 ").append(orders.size()).append(" 单，最近 ").append(rows.size()).append(" 单：");
+        } else {
+            sb.append("查过啦，你一共有 ").append(orders.size()).append(" 单，最近 ").append(rows.size()).append(" 单：");
+        }
+        for (int i = 0; i < rows.size(); i++) {
+            Map<String, Object> row = rows.get(i);
+            sb.append("\n").append(i + 1).append(". ");
+            String no = row.get("orderNo") == null ? "" : String.valueOf(row.get("orderNo"));
+            if (no.length() > 8) {
+                no = no.substring(Math.max(0, no.length() - 6));
+            }
+            sb.append("#").append(no).append("  ").append(row.get("statusLabel"));
+            Object dishes = row.get("dishes");
+            if (dishes != null && StringUtils.hasText(String.valueOf(dishes))) {
+                sb.append("  ").append(dishes);
+            }
+            Object ps = row.get("priceSummary");
+            if (ps != null && StringUtils.hasText(String.valueOf(ps))) {
+                sb.append("  ·  ").append(ps);
+            }
+        }
+        if (matched.size() > rows.size()) {
+            sb.append("\n还有 ").append(matched.size() - rows.size()).append(" 单，去「订单」页看全部～");
+        } else {
+            sb.append("\n要看全部可以去「订单」页～");
+        }
+        data.put("reply", sb.toString());
+    }
+
+    private void applyQueryTodos(HttpSession session, Map<String, Object> chatOut, Map<String, Object> data) {
+        Long familyId = AuthService.requireFamilyId(session);
+        List<TodoItem> all = todoService.getUserTodos(familyId);
+        if (all == null) all = List.of();
+        String keyword = strVal(chatOut, "keyword");
+        String status = strVal(chatOut, "status");
+        boolean hasKeyword = StringUtils.hasText(keyword);
+
+        List<TodoItem> pending = new ArrayList<>();
+        List<TodoItem> done = new ArrayList<>();
+        List<TodoItem> matched = new ArrayList<>();
+        for (TodoItem t : all) {
+            if (t == null) continue;
+            if (XiaobuSearchIntent.isCompletedTodo(t.getStatus())) {
+                done.add(t);
+            } else {
+                pending.add(t);
+            }
+            if (!XiaobuSearchIntent.todoStatusMatches(t.getStatus(), status, hasKeyword)) continue;
+            if (hasKeyword && !todoMatchesKeyword(t, keyword)) continue;
+            matched.add(t);
+        }
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        int limit = 8;
+        for (TodoItem t : matched) {
+            if (rows.size() >= limit) break;
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", t.getId());
+            row.put("title", t.getTitle());
+            row.put("description", t.getDescription());
+            row.put("status", t.getStatus());
+            row.put("statusLabel", XiaobuSearchIntent.todoStatusLabel(t.getStatus()));
+            row.put("assignee", t.getAssignee());
+            row.put("dueDate", t.getDueDate() == null ? null : t.getDueDate().toString());
+            row.put("completedAt", t.getCompletedAt() == null ? null : t.getCompletedAt().toString());
+            row.put("priority", t.getPriority());
+            rows.add(row);
+        }
+        data.put("todos", rows);
+        data.put("pendingCount", pending.size());
+        data.put("completedCount", done.size());
+        data.put("matchedCount", matched.size());
+        data.put("total", all.size());
+        data.put("keyword", keyword);
+        data.put("status", status);
+        data.put("navigate", "/todos");
+
+        if (all.isEmpty()) {
+            data.put("reply", "家里还没有待办呢。去「待办」页加一条，或者跟我说「记一下备忘」也可以～");
+            return;
+        }
+        if (matched.isEmpty()) {
+            data.put("reply", "我查过" + todoFilterDesc(status, hasKeyword) + "啦，"
+                    + (hasKeyword ? "标题和描述里都没有和「" + keyword + "」有关的。" : "没有符合条件的待办。")
+                    + "要不去「待办」页再翻一眼？");
+            return;
+        }
+
+        boolean listingDefaultPending = !hasKeyword && !StringUtils.hasText(status);
+        StringBuilder sb = new StringBuilder();
+        if (hasKeyword || StringUtils.hasText(status)) {
+            sb.append("查过啦，").append(todoFilterDesc(status, hasKeyword));
+            if (hasKeyword) {
+                sb.append("里和「").append(keyword).append("」有关的有 ").append(matched.size()).append(" 项");
+            } else {
+                sb.append("一共 ").append(matched.size()).append(" 项");
+            }
+            sb.append("：");
+        } else {
+            sb.append("查过啦，还有 ").append(pending.size()).append(" 项待办");
+            if (!done.isEmpty()) {
+                sb.append("（已完成 ").append(done.size()).append(" 项）");
+            }
+            sb.append("：");
+        }
+        for (int i = 0; i < rows.size(); i++) {
+            Map<String, Object> row = rows.get(i);
+            sb.append("\n").append(i + 1).append(". ").append(row.get("title") == null ? "未命名" : row.get("title"));
+            Object label = row.get("statusLabel");
+            if (!listingDefaultPending && label != null) {
+                sb.append("（").append(label);
+                if (row.get("dueDate") != null) {
+                    sb.append("，截止 ").append(row.get("dueDate"));
+                }
+                sb.append("）");
+            } else if (row.get("dueDate") != null) {
+                sb.append("（截止 ").append(row.get("dueDate")).append("）");
+            }
+            if (row.get("assignee") != null && StringUtils.hasText(String.valueOf(row.get("assignee")))) {
+                sb.append("  ·  ").append(row.get("assignee"));
+            }
+            if (hasKeyword && !XiaobuSearchIntent.containsIgnoreCase(
+                    row.get("title") == null ? "" : String.valueOf(row.get("title")), keyword)
+                    && XiaobuSearchIntent.containsIgnoreCase(
+                    row.get("description") == null ? "" : String.valueOf(row.get("description")), keyword)) {
+                sb.append("（描述里提到了）");
+            }
+        }
+        if (matched.size() > rows.size()) {
+            sb.append("\n还有 ").append(matched.size() - rows.size()).append(" 项，去「待办」页看全部～");
+        } else {
+            sb.append("\n去「待办」页可以勾掉或补充～");
+        }
+        data.put("reply", sb.toString());
+    }
+
+    private void applyQueryNotes(HttpSession session, Map<String, Object> chatOut, Map<String, Object> data) {
+        Long familyId = AuthService.requireFamilyId(session);
+        String keyword = strVal(chatOut, "keyword");
+        List<Notebook> all = notebookService.getUserNotes(familyId);
+        if (all == null) all = List.of();
+
+        List<Notebook> matched = new ArrayList<>();
+        for (Notebook n : all) {
+            if (n == null) continue;
+            if (StringUtils.hasText(keyword) && !noteMatchesKeyword(n, keyword)) continue;
+            matched.add(n);
+        }
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        int limit = 8;
+        for (Notebook n : matched) {
+            if (rows.size() >= limit) break;
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", n.getId());
+            row.put("title", n.getTitle());
+            row.put("category", n.getCategory());
+            row.put("isPinned", n.getIsPinned());
+            row.put("excerpt", noteExcerpt(n.getContent(), 24));
+            row.put("updatedAt", n.getUpdatedAt() == null ? null : n.getUpdatedAt().toString());
+            rows.add(row);
+        }
+        data.put("notes", rows);
+        data.put("total", all.size());
+        data.put("matchedCount", matched.size());
+        data.put("keyword", keyword);
+        data.put("navigate", "/notebook");
+
+        if (all.isEmpty()) {
+            data.put("reply", "记事本还是空的呢。跟我说「记一下……」，我可以帮你写一条～");
+            return;
+        }
+        if (matched.isEmpty()) {
+            data.put("reply", "我查过记事本啦，标题和正文里都没有和「" + keyword + "」有关的。要不去「记事本」页再翻一眼？");
+            return;
+        }
+
+        StringBuilder sb = new StringBuilder();
+        if (StringUtils.hasText(keyword)) {
+            sb.append("查过啦，记事本里和「").append(keyword).append("」有关的有 ").append(matched.size()).append(" 条：");
+        } else {
+            sb.append("查过啦，记事本里一共 ").append(all.size()).append(" 条，最近 ").append(rows.size()).append(" 条：");
+        }
+        for (int i = 0; i < rows.size(); i++) {
+            Map<String, Object> row = rows.get(i);
+            sb.append("\n").append(i + 1).append(". ");
+            String title = row.get("title") == null || !StringUtils.hasText(String.valueOf(row.get("title")))
+                    ? "未命名" : String.valueOf(row.get("title"));
+            sb.append(title);
+            if (Boolean.TRUE.equals(row.get("isPinned"))) {
+                sb.append("（置顶）");
+            }
+            Object excerpt = row.get("excerpt");
+            if (excerpt != null && StringUtils.hasText(String.valueOf(excerpt))
+                    && !String.valueOf(excerpt).equals(title)) {
+                sb.append("  ·  ").append(excerpt);
+            }
+        }
+        if (matched.size() > rows.size()) {
+            sb.append("\n还有 ").append(matched.size() - rows.size()).append(" 条，去「记事本」页看全部～");
+        } else {
+            sb.append("\n去「记事本」页可以查看或补充～");
+        }
+        data.put("reply", sb.toString());
+    }
+
+    private static boolean todoMatchesKeyword(TodoItem t, String keyword) {
+        return XiaobuSearchIntent.containsIgnoreCase(t.getTitle(), keyword)
+                || XiaobuSearchIntent.containsIgnoreCase(t.getDescription(), keyword);
+    }
+
+    private static boolean noteMatchesKeyword(Notebook n, String keyword) {
+        return XiaobuSearchIntent.containsIgnoreCase(n.getTitle(), keyword)
+                || XiaobuSearchIntent.containsIgnoreCase(n.getContent(), keyword);
+    }
+
+    private static boolean orderMatchesKeyword(Order o, String keyword) {
+        if (o.getItems() != null) {
+            for (OrderItem item : o.getItems()) {
+                if (item != null && XiaobuSearchIntent.containsIgnoreCase(item.getDishName(), keyword)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static String orderDishesSummary(Order o, int max) {
+        if (o == null || o.getItems() == null || o.getItems().isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        int named = 0;
+        int shown = 0;
+        for (OrderItem it : o.getItems()) {
+            if (it == null || !StringUtils.hasText(it.getDishName())) continue;
+            named++;
+            if (shown >= max) continue;
+            if (shown > 0) sb.append("、");
+            sb.append(it.getDishName());
+            if (it.getQuantity() != null && it.getQuantity() > 1) {
+                sb.append("×").append(it.getQuantity());
+            }
+            shown++;
+        }
+        if (named > shown) sb.append("等");
+        return sb.toString();
+    }
+
+    private static String noteExcerpt(String content, int maxChars) {
+        if (!StringUtils.hasText(content)) return "";
+        String s = content.replaceAll("\\s+", " ").trim();
+        if (s.length() <= maxChars) return s;
+        return s.substring(0, maxChars) + "…";
+    }
+
+    private static String todoFilterDesc(String status, boolean hasKeyword) {
+        if ("completed".equals(status)) return "已完成的待办";
+        if ("pending".equals(status)) return "未完成的待办";
+        if ("all".equals(status) || hasKeyword) return "待办";
+        return "待办";
+    }
+
+    private static String orderFilterDesc(String status, boolean chef) {
+        String who = chef ? "订单" : "你的订单";
+        if ("completed".equals(status)) return "已完成的" + who;
+        if ("pending".equals(status)) return "未完成的" + who;
+        if ("cancelled".equals(status)) return "已取消的" + who;
+        if ("received".equals(status)) return "待接单的" + who;
+        if ("cooking".equals(status)) return "制作中的" + who;
+        if ("ready".equals(status)) return "待取餐的" + who;
+        return who;
+    }
+
+    private static String strVal(Map<String, Object> src, String key) {
+        if (src == null || src.get(key) == null) return null;
+        String s = String.valueOf(src.get(key)).trim();
+        return StringUtils.hasText(s) ? s : null;
+    }
+
+    private void applyQueryCheckin(HttpSession session, Map<String, Object> data) {
+        Long uid = AuthService.requireSessionUserId(session);
+        Map<String, Object> stats = checkinService.getCheckinStats(uid);
+        if (stats == null) stats = new LinkedHashMap<>();
+        boolean today = Boolean.TRUE.equals(stats.get("isCheckedInToday"));
+        data.put("checkedInToday", today);
+        data.put("stats", stats);
+        data.put("totalDays", stats.get("totalDays"));
+        data.put("monthDays", stats.get("monthDays"));
+        data.put("continuousDays", stats.getOrDefault("currentContinuousDays", stats.get("continuousDays")));
+        data.put("navigate", "/checkin");
+        int streak = toInt(stats.get("currentContinuousDays"), toInt(stats.get("continuousDays"), 0));
+        int total = toInt(stats.get("totalDays"), 0);
+        int month = toInt(stats.get("monthDays"), 0);
+        if (today) {
+            data.put("reply", "今天已经签过到啦～连续 " + streak + " 天，本月 " + month + " 天，累计 " + total
+                    + " 天。去「签到」页也能看到日历～");
+        } else {
+            data.put("reply", "今天还没签到哦。当前连续 " + streak + " 天，本月 " + month + " 天，累计 " + total
+                    + " 天。去「签到」页点一下就好（我这边先只帮你查，不代签）～");
+        }
+    }
+
+    private void applyQueryAchievements(HttpSession session, Map<String, Object> data) {
+        Long uid = AuthService.requireSessionUserId(session);
+        Map<String, Object> stats = achievementService.getAchievementStats(uid);
+        List<Map<String, Object>> unlocked = achievementService.getUserUnlockedAchievements(uid);
+        if (stats == null) stats = new LinkedHashMap<>();
+        if (unlocked == null) unlocked = List.of();
+        data.put("stats", stats);
+        data.put("unlockedCount", stats.get("unlockedCount"));
+        data.put("totalCount", stats.get("totalAchievements"));
+        data.put("completionRate", stats.get("completionRate"));
+        List<Map<String, Object>> brief = new ArrayList<>();
+        for (Map<String, Object> u : unlocked) {
+            if (u == null || brief.size() >= 8) continue;
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", u.get("id"));
+            row.put("name", u.get("name"));
+            row.put("unlockedAt", u.get("unlockedAt"));
+            brief.add(row);
+        }
+        data.put("unlocked", brief);
+        data.put("navigate", "/achievements");
+        Object unlockedCount = stats.get("unlockedCount");
+        Object total = stats.get("totalAchievements");
+        Object rate = stats.get("completionRate");
+        if (unlocked.isEmpty()) {
+            data.put("reply", "还没有解锁成就呢（进度 0/" + (total == null ? 0 : total) + "）。去「成就」页看看都有哪些目标～");
+            return;
+        }
+        StringBuilder names = new StringBuilder();
+        for (int i = 0; i < brief.size(); i++) {
+            if (i > 0) names.append("、");
+            names.append(brief.get(i).get("name"));
+        }
+        String more = unlocked.size() > brief.size() ? " 等 " + unlocked.size() + " 个" : "";
+        data.put("reply", "查过啦，已解锁 " + unlockedCount + "/" + total + "（完成度 " + rate + "%）："
+                + names + more + "。去「成就」页看全部～");
+    }
+
+    private static String orderStatusLabel(String status) {
+        if (status == null || status.isBlank()) return "未知";
+        String key = status.trim().toLowerCase(Locale.ROOT);
+        return switch (key) {
+            case "pending", "confirmed", "received" -> "待接单";
+            case "cooking", "preparing" -> "制作中";
+            case "ready", "delivered" -> "待取餐";
+            case "completed" -> "已完成";
+            case "cancelled", "canceled" -> "已取消";
+            default -> status;
+        };
+    }
+
+    private static int toInt(Object v, int fallback) {
+        if (v instanceof Number n) return n.intValue();
+        if (v != null) {
+            try {
+                return Integer.parseInt(String.valueOf(v).trim());
+            } catch (Exception ignored) {
+                return fallback;
+            }
+        }
+        return fallback;
+    }
 
     private static boolean looksLikeAddSuccessClaim(String reply) {
         if (reply == null || reply.isEmpty()) return false;
@@ -374,14 +838,17 @@ public class AiChatController {
 
     /** 清空服务端会话历史 */
     @PostMapping("/chat/reset")
-    public Map<String, Object> reset(HttpSession session) {
+    public Map<String, Object> reset(HttpSession session, HttpServletRequest request) {
         Map<String, Object> result = new HashMap<>();
         try {
+            loveRateLimitService.assertChatAllowed(AuthService.sessionUserId(session), ClientIp.from(request));
             AuthService.requireSessionUserId(session);
             session.removeAttribute(SESSION_HISTORY);
             result.put("code", 200);
             result.put("message", "已开启新对话");
-            result.put("data", Map.of("assistant", "小布"));
+            result.put("data", Map.of("assistant", aiBotConfigService.getDisplayName()));
+        } catch (RateLimitExceededException e) {
+            throw e;
         } catch (Exception e) {
             result.put("code", 500);
             result.put("message", e.getMessage());

@@ -55,11 +55,11 @@ public class AuthService {
                 .eq(User::getPhone, phone)
                 .last("LIMIT 1"));
         if (user == null) {
-            throw new IllegalArgumentException("账号不存在");
+            throw new IllegalArgumentException("手机号或密码错误");
         }
         String md5 = hashPassword(password);
         if (user.getPassword() == null || !user.getPassword().equalsIgnoreCase(md5)) {
-            throw new IllegalArgumentException("密码错误");
+            throw new IllegalArgumentException("手机号或密码错误");
         }
         user.setLastLoginTime(LocalDateTime.now());
         // 顺便把旧角色规范为 ORDERER / CHEF

@@ -54,6 +54,20 @@ public class GlobalExceptionHandler {
         return body(ApiErrors.statusForMessage(message), message);
     }
 
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<Map<String, Object>> tooManyRequests(RateLimitExceededException e) {
+        String message = e.getMessage() == null || e.getMessage().isBlank()
+                ? "尝试次数过多，请稍后再试" : e.getMessage();
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("code", 429);
+        map.put("message", message);
+        var builder = ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS);
+        if (e.getRetryAfterSeconds() > 0) {
+            builder.header("Retry-After", String.valueOf(e.getRetryAfterSeconds()));
+        }
+        return builder.body(map);
+    }
+
     @ExceptionHandler(NullPointerException.class)
     public ResponseEntity<Map<String, Object>> npe(NullPointerException e) {
         log.warn("Missing parameter caused NPE", e);

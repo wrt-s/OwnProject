@@ -7,6 +7,9 @@ import com.wrt.excel.order.service.AuthService;
 import com.wrt.excel.order.service.RememberMeService;
 import com.wrt.excel.order.service.OnlineUserService;
 import com.wrt.excel.order.service.OperationLogService;
+import com.wrt.excel.order.util.ClientIp;
+import com.wrt.excel.system.exception.RateLimitExceededException;
+import com.wrt.excel.system.service.LoveRateLimitService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -31,6 +34,7 @@ public class AuthController {
     private final OperationLogService operationLogService;
     private final OnlineUserService onlineUserService;
     private final RememberMeService rememberMeService;
+    private final LoveRateLimitService loveRateLimitService;
 
     @PostMapping("/login")
     public Map<String, Object> login(@RequestBody LoginRequest req,
@@ -42,7 +46,9 @@ public class AuthController {
         String ip = clientIp(request);
         long t0 = System.currentTimeMillis();
         try {
+            loveRateLimitService.assertLoginAllowed(phone, ip);
             User user = authService.login(phone, req != null ? req.getPassword() : null, session);
+            loveRateLimitService.recordLoginSuccess(phone);
             boolean remember = req == null || req.getRememberMe() == null || Boolean.TRUE.equals(req.getRememberMe());
             authService.applySessionTtl(session, remember);
             rememberMeService.issue(response, user.getId(), remember);
@@ -63,7 +69,14 @@ public class AuthController {
 
             saveLoginLog(user.getId(), user.getNickname(), "登录", "用户登录成功",
                     "/api/auth/login", "POST", phone, 1, null, ip, System.currentTimeMillis() - t0);
+        } catch (RateLimitExceededException e) {
+            saveLoginLog(null, phone, "登录失败", "登录失败: 尝试次数过多",
+                    "/api/auth/login", "POST", phone, 0, e.getMessage(), ip, System.currentTimeMillis() - t0);
+            throw e;
         } catch (IllegalArgumentException e) {
+            if (e.getMessage() != null && e.getMessage().contains("手机号或密码错误")) {
+                loveRateLimitService.recordLoginFailure(phone, ip);
+            }
             result.put("code", 400);
             result.put("message", e.getMessage());
             saveLoginLog(null, phone, "登录失败", "登录失败: " + e.getMessage(),
@@ -167,17 +180,6 @@ public class AuthController {
     }
 
     private static String clientIp(HttpServletRequest request) {
-        if (request == null) return null;
-        String ip = request.getHeader("X-Forwarded-For");
-        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
-            ip = request.getHeader("X-Real-IP");
-        }
-        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
-            ip = request.getRemoteAddr();
-        }
-        if (ip != null && ip.contains(",")) {
-            ip = ip.split(",")[0].trim();
-        }
-        return ip;
+        return ClientIp.from(request);
     }
 }
