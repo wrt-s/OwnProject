@@ -4,11 +4,23 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#FCE8EE">
-<title>每日签到 · Love</title>
-<link rel="stylesheet" href="/css/love.css">
+<title>每日签到 · 布布大厨</title>
+<link rel="stylesheet" href="/css/love.css?v=bubu-ui1">
 
 <style>
-
+.checkin-stage{position:relative;display:inline-block;}
+.checkin-stamp{
+  display:none;margin:6px auto 0;width:88px;height:88px;border-radius:50%;
+  border:4px solid var(--ok); color:var(--ok);
+  font-weight:800;font-size:16px;letter-spacing:.06em;
+  align-items:center;justify-content:center;
+  transform:rotate(-12deg) scale(.8);opacity:0;
+}
+.checkin-stamp.show{display:flex;animation:stampIn .45s cubic-bezier(.2,1.4,.3,1) forwards;}
+@keyframes stampIn{to{transform:rotate(-12deg) scale(1);opacity:1}}
+@media (prefers-reduced-motion: reduce){
+  .checkin-stamp.show{animation:none;opacity:1;transform:rotate(-12deg) scale(1);}
+}
 </style>
 </head>
 <body>
@@ -26,7 +38,10 @@
 </div>
 <div class="lp-card" style="text-align:center">
   <h2>今日签到</h2>
-  <button id="checkinBtn" class="lp-btn" type="button" onclick="doCheckin()" style="min-width:160px;margin:8px 0 12px">点击签到</button>
+  <div class="checkin-stage">
+    <button id="checkinBtn" class="lp-btn" type="button" onclick="doCheckin()" style="min-width:160px;margin:8px 0 12px">点击签到</button>
+    <div class="checkin-stamp" id="checkinStamp">已签到</div>
+  </div>
   <div id="checkinStatus" class="meta" style="color:var(--muted);font-size:13px">加载中…</div>
 </div>
 <div class="lp-stats">
@@ -52,7 +67,7 @@
   </main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/js/love-page.js"></script>
+<script src="/js/love-page.js?v=bubu-ui1"></script>
 
 <script>
 
@@ -77,6 +92,8 @@ async function loadCheckinStatus() {
         el.textContent = '今日已签到 ✓';
         btn.disabled = true;
         btn.textContent = '已签到';
+        const stamp = document.getElementById('checkinStamp');
+        if (stamp) { stamp.classList.add('show'); }
       } else {
         el.textContent = '今天还没签到，点一下领币吧';
         btn.disabled = false;
@@ -97,7 +114,10 @@ async function doCheckin() {
     const ok = r.code === 200 || r.success === true;
     if (ok && !r.alreadyCheckedIn) {
       const reward = r.coinsReward || r.reward || (r.data && (r.data.reward || r.data.coins || r.data.amount)) || '';
-      LovePage.toast(reward ? `签到成功，+${reward} 爱心币` : (r.message || '签到成功'));
+      const stamp = document.getElementById('checkinStamp');
+      if (stamp) { stamp.classList.remove('show'); void stamp.offsetWidth; stamp.classList.add('show'); }
+      if (window.LovePage && LovePage.burstFx) LovePage.burstFx(btn, ['✨','💖','★','🌸']);
+      LovePage.toast(reward ? ('签到成功，+' + reward + ' 爱心币') : (r.message || '签到成功'));
       await loadCheckinStatus();
       await loadStats();
       await loadHistory();

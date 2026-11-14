@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#FCE8EE">
-<title>家人位置 · Love</title>
-<link rel="stylesheet" href="/css/love.css">
+<title>家人位置 · 布布大厨</title>
+<link rel="stylesheet" href="/css/love.css?v=bubu-ui1">
 <style>
 .loc-fetch-meta {
   font-size: 11px;
@@ -105,6 +105,70 @@
 .loc-fields .v.acc-ok { color: #059669; }
 .loc-fields .v.acc-warn { color: #D97706; font-weight: 700; }
 .loc-fields .v.acc-bad { color: #DC2626; font-weight: 700; }
+.trail-section {
+  margin-top: 22px;
+  padding-top: 4px;
+}
+.trail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.trail-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text, #2C292A);
+}
+.trail-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.trail-nav-btn, .trail-day {
+  min-width: 36px;
+}
+.trail-day {
+  font-weight: 700;
+  min-width: 108px;
+  text-align: center;
+}
+.trail-hint {
+  margin: 0 0 12px;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.trail-item {
+  cursor: pointer;
+}
+.trail-item .trail-time {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--rose, #E85A7A);
+  min-width: 44px;
+}
+.trail-item .trail-main {
+  flex: 1;
+  min-width: 0;
+}
+.trail-item .trail-place {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text, #2C292A);
+}
+.trail-item .trail-detail {
+  display: none;
+  margin-top: 8px;
+}
+.trail-item.open .trail-detail { display: block; }
+.trail-item .open-hint {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
 </style>
 </head>
 <body>
@@ -121,15 +185,49 @@
       <span id="fetchedAtLabel">列表拉取：—</span>
     </div>
     <div id="locList" class="lp-list">
-      <div class="lp-empty"><div class="ico">📡</div><p>加载中…</p></div>
+      <div class="lp-empty"><div class="ico">📍</div><p>加载中…</p></div>
     </div>
+    <section class="trail-section" id="trailSection">
+      <div class="trail-head">
+        <div class="trail-title">足迹</div>
+        <div class="trail-nav">
+          <button type="button" class="chip trail-nav-btn" id="trailPrev" onclick="shiftTrailDay(-1)" aria-label="前一天">‹</button>
+          <button type="button" class="chip trail-day" id="trailDayBtn" onclick="jumpTrailToday()">今天</button>
+          <button type="button" class="chip trail-nav-btn" id="trailNext" onclick="shiftTrailDay(1)" aria-label="后一天">›</button>
+        </div>
+      </div>
+      <p class="trail-hint">只给家里人看最近 30 天的轨迹；精度太粗的点不会写入，短时间几乎没移动会合为一条。</p>
+      <div id="trailList" class="lp-list trail-list">
+        <div class="lp-empty"><p>加载中…</p></div>
+      </div>
+    </section>
   </main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/js/love-page.js?v=loc5"></script>
+<script src="/js/love-page.js?v=bubu-ui1"></script>
 <script>
 let lastOrigin = null;
 let lastFetchedAt = null;
+let trailDay = null;
+let trailMinDay = null;
+let trailMaxDay = null;
+
+function pad2(n) { return String(n).padStart(2, '0'); }
+function fmtDay(d) {
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+}
+function parseDay(s) {
+  if (!s) return null;
+  const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (Number.isNaN(d.getTime())) return null;
+  return d;
+}
+function todayDay() {
+  const n = new Date();
+  return new Date(n.getFullYear(), n.getMonth(), n.getDate());
+}
 
 function fmtCoord(v) {
   if (v == null || v === '') return '—';
@@ -194,7 +292,7 @@ function addressBlock(m) {
   const nameAttr = LovePage.escapeHtml(place || text);
   return `<a class="loc-addr" href="javascript:void(0)" role="button"
       data-lat="${lat}" data-lng="${lng}" data-name="${nameAttr}"
-      onclick="openInAmap(this.dataset.lat, this.dataset.lng, this.dataset.name)">
+      onclick="event.stopPropagation(); openInAmap(this.dataset.lat, this.dataset.lng, this.dataset.name)">
     <div class="ttl">📍 ${title}</div>
     ${sub ? `<div class="sub">${sub}</div>` : ''}
     <div class="hint">点击打开高德地图</div>
@@ -269,6 +367,68 @@ function renderMembers(members, meta) {
   }).join('');
 }
 
+function updateTrailNav() {
+  const btn = document.getElementById('trailDayBtn');
+  const prev = document.getElementById('trailPrev');
+  const next = document.getElementById('trailNext');
+  const d = parseDay(trailDay) || todayDay();
+  const today = todayDay();
+  const minD = parseDay(trailMinDay) || new Date(today.getFullYear(), today.getMonth(), today.getDate() - 29);
+  const maxD = parseDay(trailMaxDay) || today;
+  if (btn) btn.textContent = fmtDay(d) === fmtDay(today) ? '今天' : fmtDay(d);
+  if (prev) prev.disabled = fmtDay(d) <= fmtDay(minD);
+  if (next) next.disabled = fmtDay(d) >= fmtDay(maxD);
+}
+
+function renderTrail(data) {
+  const box = document.getElementById('trailList');
+  if (!data) {
+    box.innerHTML = '<div class="lp-empty"><p>足迹加载失败</p></div>';
+    return;
+  }
+  trailDay = data.day || trailDay;
+  trailMinDay = data.minDay || trailMinDay;
+  trailMaxDay = data.maxDay || trailMaxDay;
+  updateTrailNav();
+  const points = data.points || [];
+  if (!points.length) {
+    box.innerHTML = '<div class="lp-empty"><div class="ico">👣</div><p>这一天还没有足迹</p></div>';
+    return;
+  }
+  box.innerHTML = points.map((p, i) => {
+    const time = LovePage.escapeHtml(p.timeText || '');
+    const name = LovePage.escapeHtml(p.nickname || '家人');
+    const selfTag = p.self ? '<span class="tag self">我</span>' : '';
+    const roleLabel = LovePage.escapeHtml(p.roleLabel || '');
+    const roleTag = `<span class="tag ${(p.role==='CHEF'||p.role==='ADMIN')?'chef':'orderer'}">${roleLabel}</span>`;
+    const place = (p.placeName || p.addressText || p.street || p.address || '').trim();
+    const placeText = LovePage.escapeHtml(place || '暂无地名');
+    const abs = LovePage.escapeHtml(p.recordedAtText || '');
+    const acc = LovePage.escapeHtml(p.accuracyText || '—');
+    return `<div class="loc-item trail-item" onclick="toggleTrailDetail(this)">
+      <div class="name-row">
+        <span class="trail-time">${time || '—'}</span>
+        <span class="name">${name}</span>${selfTag}${roleTag}
+      </div>
+      <div class="trail-place">${place ? ('📍 ' + placeText) : '暂无地名'}</div>
+      <div class="open-hint">点击查看地点和时间</div>
+      <div class="trail-detail">
+        ${abs ? `<div class="seen">时间<span class="abs">${abs}（Asia/Shanghai）</span></div>` : ''}
+        ${addressBlock(p)}
+        <div class="loc-fields">
+          <span class="k">时间</span><span class="v">${abs || '—'}</span>
+          <span class="k">精度</span><span class="v">${acc}</span>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function toggleTrailDetail(el) {
+  if (!el) return;
+  el.classList.toggle('open');
+}
+
 async function loadList(origin) {
   const box = document.getElementById('locList');
   try {
@@ -279,9 +439,9 @@ async function loadList(origin) {
       qs.set('originLng', String(origin.lng));
     }
     const r = await LovePage.api('/api/family-location/list?' + qs.toString());
-    if (r.code === 403) {
-      LovePage.toast(r.message || '仅做餐方可查看');
-      setTimeout(() => location.replace('/?denied=chef'), 600);
+    if (r.code === 401) {
+      LovePage.toast(r.message || '请先登录');
+      setTimeout(() => location.replace('/login'), 600);
       return null;
     }
     if (r.code !== 200) throw new Error(r.message || 'fail');
@@ -292,6 +452,47 @@ async function loadList(origin) {
     box.innerHTML = '<div class="lp-empty"><p>加载失败</p></div>';
     return null;
   }
+}
+
+async function loadTrail(day) {
+  const box = document.getElementById('trailList');
+  try {
+    const qs = new URLSearchParams();
+    qs.set('_', String(Date.now()));
+    const d = day || trailDay;
+    if (d) qs.set('day', d);
+    const r = await LovePage.api('/api/family-location/trail?' + qs.toString());
+    if (r.code === 401) {
+      LovePage.toast(r.message || '请先登录');
+      return null;
+    }
+    if (r.code !== 200) throw new Error(r.message || 'fail');
+    renderTrail(r.data || {});
+    return r.data;
+  } catch (e) {
+    box.innerHTML = '<div class="lp-empty"><p>足迹加载失败</p></div>';
+    return null;
+  }
+}
+
+function shiftTrailDay(delta) {
+  const cur = parseDay(trailDay) || todayDay();
+  const next = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + delta);
+  const today = todayDay();
+  const minD = parseDay(trailMinDay) || new Date(today.getFullYear(), today.getMonth(), today.getDate() - 29);
+  const maxD = parseDay(trailMaxDay) || today;
+  if (next < minD || next > maxD) return;
+  trailDay = fmtDay(next);
+  updateTrailNav();
+  loadTrail(trailDay);
+}
+
+function jumpTrailToday() {
+  const today = fmtDay(todayDay());
+  if (trailDay === today) return;
+  trailDay = today;
+  updateTrailNav();
+  loadTrail(trailDay);
 }
 
 function selfToastPart(pos) {
@@ -326,18 +527,16 @@ async function refreshAll() {
   LovePage.toast('正在刷新…');
   const t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
   try {
-    // Parallel: self-locate (with short timeout) + list fetch — do not block list on slow GPS
     const reportP = LovePage.reportLocation({ force: true, toastOnError: false, timeoutMs: 10000 });
     const listP = loadList(lastOrigin);
+    const trailP = loadTrail(trailDay);
     const dataFirst = await listP;
-    if (dataFirst) {
-      // list shown ASAP; self update continues in background
-    }
+    await trailP;
     const pos = await reportP;
     if (pos && pos.ok) {
       lastOrigin = { lat: pos.lat, lng: pos.lng };
-      // Re-fetch list with fresh origin for accurate distances (non-blocking feel: only if list already shown)
       const data2 = await loadList(lastOrigin);
+      await loadTrail(trailDay);
       const data = data2 || dataFirst;
       if (!data) {
         LovePage.toast(selfToastPart(pos) + ' · 列表刷新失败');
@@ -363,17 +562,21 @@ async function refreshAll() {
 }
 
 (async function () {
-  const u = await LovePage.ready({ chefOnly: true });
+  const u = await LovePage.ready();
   if (!u) return;
-  // Show list immediately; self-locate in parallel (don't wait for GPS)
+  trailDay = fmtDay(todayDay());
+  updateTrailNav();
   const listP = loadList(lastOrigin);
+  const trailP = loadTrail(trailDay);
   const reportP = LovePage.reportLocation({ force: false, toastOnError: false, timeoutMs: 10000 }).catch(() => null);
   await listP;
+  await trailP;
   try {
     const pos = await reportP;
     if (pos && pos.ok) {
       lastOrigin = { lat: pos.lat, lng: pos.lng };
       await loadList(lastOrigin);
+      await loadTrail(trailDay);
     }
   } catch (e) {}
 })();

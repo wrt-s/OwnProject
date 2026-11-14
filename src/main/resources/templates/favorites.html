@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#FCE8EE">
-<title>我的收藏 · Love</title>
-<link rel="stylesheet" href="/css/love.css">
+<title>我的收藏 · 布布大厨</title>
+<link rel="stylesheet" href="/css/love.css?v=bubu-ui1">
 
 <style>
 
@@ -21,6 +21,15 @@
   <main class="sub-body">
 
 <div class="lp-hero"><div class="emoji">⭐</div><div class="desc">常吃清单 · 一键再点</div></div>
+<div class="lp-field" style="margin-bottom:8px">
+  <input id="favSearch" type="search" placeholder="搜索收藏的菜品" oninput="renderFavorites()" onsearch="renderFavorites()" onkeydown="if(event.key==='Enter'){event.preventDefault();renderFavorites();}">
+</div>
+<div class="lp-chips" id="favCatChips">
+  <button class="lp-chip active" type="button" data-id="" onclick="filterFavCat('')">全部分类</button>
+</div>
+<div class="lp-chips" id="favPriceChips">
+  <button class="lp-chip active" type="button" data-p="" onclick="filterFavPrice('')">全部价格</button>
+</div>
 <div id="favoriteGrid" class="lp-list">
   <div class="lp-empty"><div class="ico">⏳</div><p>加载中…</p></div>
 </div>
@@ -28,11 +37,15 @@
   </main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/js/love-page.js"></script>
+<script src="/js/love-page.js?v=bubu-ui1"></script>
 
 <script>
 
 let userId = null;
+let allFavorites = [];
+let categoryMap = {};
+let favCat = '';
+let favPrice = '';
 (async function () {
   const u = await LovePage.ready({ chefOnly: false });
   if (!u) return;
@@ -40,44 +53,134 @@ let userId = null;
   if (typeof window.__afterAuth === 'function') await window.__afterAuth();
 })();
 
-
-async function loadFavorites() {
-  const box = document.getElementById('favoriteGrid');
-  try {
-    const r = await LovePage.api(`/api/favorite/list/${userId}`);
-    const list = (r.code === 200 && (r.data?.list || r.data)) || [];
-    const arr = Array.isArray(list) ? list : [];
-    if (!arr.length) {
-      box.innerHTML = '<div class="lp-empty"><div class="ico">⭐</div><p>还没有收藏菜品</p><p style="margin-top:8px;font-size:12px">去点单页点心收藏吧</p></div>';
-      return;
+function formatFavTime(s) {
+  if (!s) return '';
+  const t = String(s).trim().replace('T', ' ');
+  return t.length >= 16 ? t.slice(0, 16) : t;
+}
+function dishOf(item) { return item && (item.dish || item); }
+function filterFavCat(id) {
+  favCat = id == null ? '' : String(id);
+  document.querySelectorAll('#favCatChips .lp-chip').forEach(c => c.classList.toggle('active', String(c.dataset.id || '') === favCat));
+  renderFavorites();
+}
+function filterFavPrice(p) {
+  favPrice = p == null ? '' : String(p);
+  document.querySelectorAll('#favPriceChips .lp-chip').forEach(c => c.classList.toggle('active', String(c.dataset.p || '') === favPrice));
+  renderFavorites();
+}
+function makeChip(label, active, dataset, onClick) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'lp-chip' + (active ? ' active' : '');
+  btn.textContent = label;
+  Object.keys(dataset || {}).forEach(k => { btn.dataset[k] = dataset[k]; });
+  btn.addEventListener('click', onClick);
+  return btn;
+}
+function buildFavChips() {
+  const catBox = document.getElementById('favCatChips');
+  const priceBox = document.getElementById('favPriceChips');
+  const catIds = [];
+  const prices = [];
+  allFavorites.forEach(item => {
+    const d = dishOf(item);
+    const cid = d && d.categoryId != null ? String(d.categoryId) : '';
+    if (cid && !catIds.includes(cid)) catIds.push(cid);
+    const pt = ((d && d.priceType) || item.priceType || '').trim();
+    if (pt && !prices.includes(pt)) prices.push(pt);
+  });
+  catBox.replaceChildren();
+  catBox.appendChild(makeChip('全部分类', favCat === '', { id: '' }, () => filterFavCat('')));
+  catIds.forEach(id => {
+    const meta = categoryMap[id];
+    const name = (meta && ((meta.icon ? (meta.icon + ' ') : '') + (meta.name || ''))) || ('分类 ' + id);
+    catBox.appendChild(makeChip(name, favCat === id, { id: id }, () => filterFavCat(id)));
+  });
+  priceBox.replaceChildren();
+  priceBox.appendChild(makeChip('全部价格', favPrice === '', { p: '' }, () => filterFavPrice('')));
+  prices.forEach(pt => {
+    priceBox.appendChild(makeChip(pt, favPrice === pt, { p: pt }, () => filterFavPrice(pt)));
+  });
+}
+function filteredFavorites() {
+  const kw = (document.getElementById('favSearch')?.value || '').trim().toLowerCase();
+  return allFavorites.filter(item => {
+    const d = dishOf(item);
+    if (!d) return false;
+    if (favCat && String(d.categoryId) !== favCat) return false;
+    const pt = String(d.priceType || item.priceType || '').trim();
+    if (favPrice && pt !== favPrice) return false;
+    if (kw) {
+      const blob = [d.name, d.description, d.desc, d.tags, item.categoryName, d.categoryName, pt].join(' ').toLowerCase();
+      if (!blob.includes(kw)) return false;
     }
-    box.innerHTML = arr.map(item => {
-      const dish = item.dish || item;
-      const id = item.id || item.favoriteId;
-      const dishId = dish.id || item.dishId;
-      const name = dish.name || item.dishName || '菜品';
-      const price = dish.price ?? item.price ?? 0;
-      const desc = dish.description || dish.desc || '';
-      const emoji = dish.emoji || dish.icon || '🍜';
-      return `<div class="lp-item">
+    return true;
+  });
+}
+function renderFavorites() {
+  const box = document.getElementById('favoriteGrid');
+  if (!allFavorites.length) {
+    box.innerHTML = '<div class="lp-empty"><div class="ico">⭐</div><p>还没有收藏菜品</p><p style="margin-top:8px;font-size:12px">去点单页点心收藏吧</p></div>';
+    return;
+  }
+  const arr = filteredFavorites();
+  if (!arr.length) {
+    box.innerHTML = '<div class="lp-empty"><div class="ico">🔍</div><p>没有符合条件的收藏</p></div>';
+    return;
+  }
+  box.innerHTML = arr.map(item => {
+    const dish = dishOf(item);
+    const dishId = dish.id || item.dishId;
+    const name = dish.name || item.dishName || '菜品';
+    const price = dish.price ?? item.price ?? 0;
+    const priceType = dish.priceType || item.priceType || '爱心币';
+    const desc = dish.description || dish.desc || '';
+    const emoji = dish.emoji || dish.icon || '🍽️';
+    const catName = item.categoryName || (dish.categoryId != null && categoryMap[String(dish.categoryId)] ? categoryMap[String(dish.categoryId)].name : '');
+    const favAt = formatFavTime(item.createdAt || item.favoritedAt);
+    const metaParts = [];
+    if (catName) metaParts.push(catName);
+    metaParts.push((desc ? desc : (price + ' ' + priceType)));
+    if (favAt) metaParts.push('收藏于 ' + favAt);
+    return `<div class="lp-item">
         <div class="row">
           <div style="display:flex;gap:10px;align-items:center;min-width:0">
             <div style="font-size:28px;flex-shrink:0">${emoji}</div>
             <div style="min-width:0">
               <div class="title">${LovePage.escapeHtml(name)}</div>
-              <div class="meta">${LovePage.escapeHtml(desc || ('💖 ' + price + ' 爱心币'))}</div>
+              <div class="meta">${LovePage.escapeHtml(metaParts.join(' · '))}</div>
             </div>
           </div>
         </div>
         <div style="display:flex;gap:8px;margin-top:10px">
-          <button class="lp-btn sm" type="button" onclick="orderDish(${Number(dishId)}, ${Number(price)}, '${LovePage.escapeHtml(name).replace(/'/g,"\\'")}')">再点一份</button>
+          <button class="lp-btn sm" type="button" data-dish-id="${Number(dishId)}" data-price="${Number(price)}" data-name="${LovePage.escapeHtml(name)}" onclick="orderDishFromBtn(this)">再点一份</button>
           <button class="lp-btn sm ghost" type="button" onclick="removeFavorite(${Number(dishId)})">取消收藏</button>
         </div>
-      </div>`;
-    }).join('');
+      </div>`;  }).join('');
+}
+async function loadFavorites() {
+  const box = document.getElementById('favoriteGrid');
+  try {
+    const [favRes, catRes] = await Promise.all([
+      LovePage.api(`/api/favorite/list/${userId}`),
+      LovePage.api('/api/category/list').catch(() => ({ code: 0, data: [] }))
+    ]);
+    const cats = (catRes && catRes.code === 200 && (catRes.data?.list || catRes.data)) || [];
+    categoryMap = {};
+    (Array.isArray(cats) ? cats : []).forEach(c => {
+      if (c && c.id != null) categoryMap[String(c.id)] = c;
+    });
+    const list = (favRes.code === 200 && (favRes.data?.list || favRes.data)) || [];
+    allFavorites = Array.isArray(list) ? list : [];
+    buildFavChips();
+    renderFavorites();
   } catch (e) {
     box.innerHTML = '<div class="lp-empty"><p>加载失败</p></div>';
   }
+}
+function orderDishFromBtn(btn) {
+  orderDish(Number(btn.dataset.dishId), Number(btn.dataset.price), btn.dataset.name || '');
 }
 async function orderDish(dishId, price, name) {
   try {

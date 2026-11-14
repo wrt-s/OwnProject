@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#FCE8EE">
-<title>菜品后台 · Love</title>
-<link rel="stylesheet" href="/css/love.css">
+<title>菜品后台 · 布布大厨</title>
+<link rel="stylesheet" href="/css/love.css?v=bubu-ui1">
 <style>
 .admin-sec{display:none}.admin-sec.active{display:block}
 .dish-row{display:flex;gap:10px;align-items:flex-start}
@@ -117,7 +117,7 @@
 </main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/js/love-page.js?v=qa-fixes1"></script>
+<script src="/js/love-page.js?v=bubu-ui1"></script>
 
 <script>
 let userId = null;
@@ -224,7 +224,7 @@ async function saveCat(){
   else LovePage.toast(r.message||'保存失败');
 }
 async function deleteCat(id){
-  if(!confirm('删除该分类？')) return;
+  if(!await LovePage.confirm('删除该分类？', { danger: true })) return;
   const r=await LovePage.api('/api/category/delete/'+id,{method:'DELETE'});
   if(r.code===200){ LovePage.toast('已删除'); loadCategories(); }
   else LovePage.toast(r.message||'删除失败');
@@ -326,7 +326,7 @@ async function toggleSold(id, current){
 }
 async function deleteDish(id){
   if(!LovePage.isChef()){ LovePage.toast('仅做餐方可修改菜品'); return; }
-  if(!confirm('确定删除该菜品？')) return;
+  if(!await LovePage.confirm('确定删除该菜品？', { danger: true })) return;
   const r=await LovePage.api(`/api/dish/delete/${id}`,{method:'DELETE'});
   if(r.code===200){ LovePage.toast('已删除'); loadDishes(); } else LovePage.toast(r.message||'删除失败');
 }
@@ -515,7 +515,7 @@ async function loadLogs(){
 }
 
 async function clearLogs(){
-  if(!confirm('确定清空全部操作日志？此操作不可恢复')) return;
+  if(!await LovePage.confirm('确定清空全部操作日志？此操作不可恢复', { danger: true })) return;
   try{
     const r = await LovePage.api('/api/operation-log/clear', { method:'DELETE' });
     if(r.code===200){ LovePage.toast('已清空'); loadLogs(); }

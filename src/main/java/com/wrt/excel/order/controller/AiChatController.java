@@ -18,6 +18,7 @@ import com.wrt.excel.order.service.MoodService;
 import com.wrt.excel.order.service.NotebookService;
 import com.wrt.excel.order.service.OrderService;
 import com.wrt.excel.order.service.TodoService;
+import com.wrt.excel.order.service.XiaobuChatMemory;
 import com.wrt.excel.order.service.XiaobuSearchIntent;
 import com.wrt.excel.order.util.ClientIp;
 import com.wrt.excel.system.exception.RateLimitExceededException;
@@ -57,6 +58,7 @@ public class AiChatController {
     private final CheckinService checkinService;
     private final AchievementService achievementService;
     private final LoveRateLimitService loveRateLimitService;
+    private final XiaobuChatMemory xiaobuChatMemory;
 
     /**
      * POST /api/ai/chat
@@ -121,7 +123,29 @@ public class AiChatController {
                 history = new ArrayList<>(history.subList(history.size() - maxHistory, history.size()));
             }
 
-            Map<String, Object> chatOut = deepSeekService.chatXiaobu(message, history);
+            Long sessionUid = AuthService.requireSessionUserId(session);
+            Long sessionFamilyId = AuthService.sessionFamilyId(session);
+            XiaobuChatMemory.State memory = xiaobuChatMemory.load(session, sessionUid, sessionFamilyId);
+            Object nickObj = session.getAttribute(AuthService.SESSION_NICKNAME);
+            String selfName = nickObj == null ? null : String.valueOf(nickObj);
+            if (!StringUtils.hasText(memory.partnerName)) {
+                try {
+                    User partner = authService.findFamilyPartner(sessionUid);
+                    if (partner != null) {
+                        xiaobuChatMemory.rememberNames(memory, selfName, partner.getNickname());
+                    } else {
+                        xiaobuChatMemory.rememberNames(memory, selfName, null);
+                    }
+                } catch (Exception e) {
+                    log.debug("读取家庭对方昵称失败，不影响对话: {}", e.toString());
+                    xiaobuChatMemory.rememberNames(memory, selfName, null);
+                }
+            } else {
+                xiaobuChatMemory.rememberNames(memory, selfName, null);
+            }
+
+            Map<String, Object> chatOut = deepSeekService.chatXiaobu(
+                    message, history, xiaobuChatMemory.toBrief(memory), memory);
             boolean ok = Boolean.TRUE.equals(chatOut.get("ok"));
             int code = chatOut.get("code") instanceof Number
                     ? ((Number) chatOut.get("code")).intValue() : (ok ? 200 : 500);
@@ -133,7 +157,10 @@ public class AiChatController {
             data.put("reply", chatOut.get("reply"));
 
             String action = chatOut.get("action") == null ? null : String.valueOf(chatOut.get("action"));
-            if (ok && StringUtils.hasText(action) && !"chat".equals(action)) {
+            List<Map<String, Object>> bundleSpecs = extractQuerySpecs(chatOut);
+            if (ok && bundleSpecs.size() > 1) {
+                applyQueryBundle(session, bundleSpecs, data);
+            } else if (ok && StringUtils.hasText(action) && !"chat".equals(action)) {
                 data.put("action", action);
                 if ("create_note".equals(action)) {
                     String title = chatOut.get("title") == null ? "" : String.valueOf(chatOut.get("title")).trim();
@@ -214,6 +241,10 @@ public class AiChatController {
                     applyQueryCheckin(session, data);
                 } else if ("query_achievements".equals(action)) {
                     applyQueryAchievements(session, data);
+                } else if ("query_partner".equals(action)) {
+                    applyQueryPartner(session, data);
+                } else if ("query_bundle".equals(action)) {
+                    applyQueryBundle(session, bundleSpecs, data);
                 }
             } else {
                 data.put("action", "chat");
@@ -247,6 +278,26 @@ public class AiChatController {
             }
             session.setAttribute(SESSION_HISTORY, next);
             data.put("historySize", next.size());
+
+            List<String> memActions = new ArrayList<>();
+            Object actObj = data.get("actions");
+            if (actObj instanceof List<?> al) {
+                for (Object o : al) {
+                    if (o == null) continue;
+                    if (o instanceof Map<?, ?> m && m.get("action") != null) {
+                        memActions.add(String.valueOf(m.get("action")));
+                    } else {
+                        memActions.add(String.valueOf(o));
+                    }
+                }
+            }
+            if (memActions.isEmpty() && data.get("action") != null) {
+                memActions.add(String.valueOf(data.get("action")));
+            }
+            xiaobuChatMemory.rememberTurn(memory, message, reply, memActions,
+                    strVal(chatOut, "status") != null ? strVal(chatOut, "status") : strVal(data, "status"),
+                    strVal(chatOut, "keyword") != null ? strVal(chatOut, "keyword") : strVal(data, "keyword"));
+            xiaobuChatMemory.save(session, memory);
 
             result.put("data", data);
             if (ok && result.get("message") == null) {
@@ -836,6 +887,153 @@ public class AiChatController {
         return need > 0 && ok == need;
     }
 
+    private void applyQueryBundle(HttpSession session, List<Map<String, Object>> specs, Map<String, Object> data) {
+        if (specs == null || specs.isEmpty()) {
+            data.put("action", "chat");
+            data.put("reply", "嗯嗯，你再说具体一点，我再帮你查～");
+            return;
+        }
+        List<String> actionNames = new ArrayList<>();
+        List<Map<String, String>> navs = new ArrayList<>();
+        StringBuilder reply = new StringBuilder();
+        for (Map<String, Object> spec : specs) {
+            if (spec == null) continue;
+            String action = strVal(spec, "action");
+            if (!XiaobuSearchIntent.isReadQueryAction(action)) continue;
+            Map<String, Object> slice = new LinkedHashMap<>();
+            applyReadQuery(session, action, spec, slice);
+            mergeQuerySlice(data, action, slice);
+            String sliceReply = slice.get("reply") == null ? "" : String.valueOf(slice.get("reply"));
+            if (StringUtils.hasText(sliceReply)) {
+                if (reply.length() > 0) reply.append("\n\n");
+                if (specs.size() > 1) {
+                    reply.append("【").append(XiaobuSearchIntent.sectionTitle(action)).append("】\n");
+                }
+                reply.append(sliceReply);
+            }
+            actionNames.add(action);
+            Object nav = slice.get("navigate");
+            if (nav != null && StringUtils.hasText(String.valueOf(nav))) {
+                Map<String, String> row = new LinkedHashMap<>();
+                row.put("path", String.valueOf(nav));
+                row.put("label", XiaobuSearchIntent.sectionTitle(action));
+                navs.add(row);
+            }
+        }
+        if (actionNames.isEmpty()) {
+            data.put("action", "chat");
+            if (!StringUtils.hasText(String.valueOf(data.get("reply")))) {
+                data.put("reply", "嗯嗯，你再说具体一点，我再帮你查～");
+            }
+            return;
+        }
+        data.put("action", actionNames.size() == 1 ? actionNames.get(0) : "query_bundle");
+        data.put("actions", actionNames);
+        data.put("reply", reply.toString());
+        if (navs.size() == 1) {
+            data.put("navigate", navs.get(0).get("path"));
+        } else if (navs.size() > 1) {
+            data.put("navigate", navs.get(0).get("path"));
+            data.put("navigates", navs);
+        }
+    }
+
+    private void applyReadQuery(HttpSession session, String action, Map<String, Object> chatOut, Map<String, Object> data) {
+        switch (action) {
+            case XiaobuSearchIntent.QUERY_TODOS -> applyQueryTodos(session, chatOut, data);
+            case XiaobuSearchIntent.QUERY_ORDERS -> applyQueryOrders(session, chatOut, data);
+            case XiaobuSearchIntent.QUERY_NOTES -> applyQueryNotes(session, chatOut, data);
+            case XiaobuSearchIntent.QUERY_CHECKIN -> applyQueryCheckin(session, data);
+            case XiaobuSearchIntent.QUERY_ACHIEVEMENTS -> applyQueryAchievements(session, data);
+            case XiaobuSearchIntent.QUERY_COINS -> applyQueryCoins(session, data);
+            case XiaobuSearchIntent.ANNI_COUNTDOWN -> applyAnniCountdown(session, chatOut, data);
+            case XiaobuSearchIntent.QUERY_PARTNER -> applyQueryPartner(session, data);
+            default -> {
+            }
+        }
+    }
+
+    private static void mergeQuerySlice(Map<String, Object> data, String action, Map<String, Object> slice) {
+        if (data == null || slice == null) return;
+        switch (action == null ? "" : action) {
+            case XiaobuSearchIntent.QUERY_TODOS -> {
+                data.put("todos", slice.get("todos"));
+                data.put("pendingCount", slice.get("pendingCount"));
+                data.put("completedCount", slice.get("completedCount"));
+                data.put("todoMatchedCount", slice.get("matchedCount"));
+            }
+            case XiaobuSearchIntent.QUERY_ORDERS -> {
+                data.put("orders", slice.get("orders"));
+                data.put("orderMatchedCount", slice.get("matchedCount"));
+                data.put("orderScope", slice.get("scope"));
+            }
+            case XiaobuSearchIntent.QUERY_NOTES -> data.put("notes", slice.get("notes"));
+            case XiaobuSearchIntent.QUERY_CHECKIN -> {
+                data.put("checkedInToday", slice.get("checkedInToday"));
+                data.put("checkinStats", slice.get("stats"));
+            }
+            case XiaobuSearchIntent.QUERY_ACHIEVEMENTS -> {
+                data.put("achievementStats", slice.get("stats"));
+                data.put("unlocked", slice.get("unlocked"));
+            }
+            case XiaobuSearchIntent.QUERY_COINS -> {
+                data.put("balance", slice.get("balance"));
+                data.put("coinUserId", slice.get("coinUserId"));
+            }
+            case XiaobuSearchIntent.ANNI_COUNTDOWN -> {
+                data.put("anniversaries", slice.get("anniversaries"));
+                data.put("name", slice.get("name"));
+                data.put("daysLeft", slice.get("daysLeft"));
+            }
+            case XiaobuSearchIntent.QUERY_PARTNER -> data.put("partnerName", slice.get("partnerName"));
+            default -> {
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> extractQuerySpecs(Map<String, Object> chatOut) {
+        List<Map<String, Object>> specs = new ArrayList<>();
+        if (chatOut == null) return specs;
+        Object raw = chatOut.get("actions");
+        if (raw instanceof List<?> list) {
+            for (Object o : list) {
+                if (o instanceof Map<?, ?> m) {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    if (m.get("action") != null) row.put("action", m.get("action"));
+                    if (m.get("status") != null) row.put("status", m.get("status"));
+                    if (m.get("keyword") != null) row.put("keyword", m.get("keyword"));
+                    if (XiaobuSearchIntent.isReadQueryAction(strVal(row, "action"))) {
+                        specs.add(row);
+                    }
+                }
+            }
+        }
+        if (specs.isEmpty()) {
+            String action = strVal(chatOut, "action");
+            if (XiaobuSearchIntent.isReadQueryAction(action)) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("action", action);
+                if (chatOut.get("status") != null) row.put("status", chatOut.get("status"));
+                if (chatOut.get("keyword") != null) row.put("keyword", chatOut.get("keyword"));
+                specs.add(row);
+            }
+        }
+        return specs;
+    }
+
+    private void applyQueryPartner(HttpSession session, Map<String, Object> data) {
+        Long uid = AuthService.requireSessionUserId(session);
+        User partner = authService.findFamilyPartner(uid);
+        String name = partner == null ? null : partner.getNickname();
+        if (!StringUtils.hasText(name)) {
+            data.put("reply", "我还没查到家里另一位的名字呢。可能还没设置昵称～");
+            return;
+        }
+        data.put("partnerName", name);
+        data.put("reply", "同一家里的对方叫「" + name + "」呀～");
+    }
+
     /** 清空服务端会话历史 */
     @PostMapping("/chat/reset")
     public Map<String, Object> reset(HttpSession session, HttpServletRequest request) {
@@ -844,6 +1042,7 @@ public class AiChatController {
             loveRateLimitService.assertChatAllowed(AuthService.sessionUserId(session), ClientIp.from(request));
             AuthService.requireSessionUserId(session);
             session.removeAttribute(SESSION_HISTORY);
+            xiaobuChatMemory.clear(session);
             result.put("code", 200);
             result.put("message", "已开启新对话");
             result.put("data", Map.of("assistant", aiBotConfigService.getDisplayName()));

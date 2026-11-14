@@ -4,70 +4,127 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#FCE8EE">
-<title>喂食大作战 · Love</title>
-<link rel="stylesheet" href="/css/love.css">
-
+<title>喂食大作战 · 布布大厨</title>
+<link rel="stylesheet" href="/css/love.css?v=bubu-ui1">
 <style>
-
 .game-stage{position:relative;height:280px;border-radius:18px;overflow:hidden;background:linear-gradient(180deg,#FFF1F4,#FCE8EE 60%,#F7F4F5);border:1px solid var(--rose-line);margin-bottom:12px}
-.mouth{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);font-size:56px;transition:transform .12s}
-.mouth.eat{transform:translateX(-50%) scale(1.15)}
-.food{position:absolute;font-size:28px;cursor:pointer;user-select:none;animation:fall linear forwards;touch-action:manipulation}
+.mouth{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);font-size:56px;transition:transform .12s;z-index:2}
+.mouth.eat{transform:translateX(-50%) scale(1.22)}
+.mouth.yum{animation:mouthYum .45s ease;}
+.food{position:absolute;font-size:28px;cursor:pointer;user-select:none;animation:fall linear forwards;touch-action:manipulation;z-index:1}
+.food.eaten{animation:none;transition:transform .28s ease, opacity .28s ease;pointer-events:none;z-index:3}
 @keyframes fall{from{transform:translateY(-20px)}to{transform:translateY(260px)}}
-.score-pop{position:absolute;font-weight:800;color:var(--rose);pointer-events:none;animation:pop .8s ease forwards}
+@keyframes mouthYum{0%{transform:translateX(-50%) scale(1)}40%{transform:translateX(-50%) scale(1.28) rotate(-6deg)}100%{transform:translateX(-50%) scale(1)}}
+.score-pop{position:absolute;font-weight:800;color:var(--rose);pointer-events:none;animation:pop .8s ease forwards;z-index:4}
 @keyframes pop{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-40px)}}
-
+.game-stage.celebrate::after{content:"💕";position:absolute;left:50%;top:30%;transform:translateX(-50%);font-size:36px;animation:pop .9s ease forwards;pointer-events:none;}
+@media (prefers-reduced-motion: reduce){
+  .mouth.yum{animation:none;}
+  .food.eaten{transition-duration:.01s;}
+}
 </style>
 </head>
 <body>
 <div class="app subpage">
   <header class="sub-header">
     <button type="button" class="back-btn" onclick="LovePage.back()" aria-label="返回">‹</button>
-    <div class="sub-title">喂食大作战</div>
+    <div class="sub-title" id="pageTitle">喂食大作战</div>
   </header>
   <main class="sub-body">
-
-<div class="lp-hero"><div class="emoji">🥄</div><div class="desc">点掉落下的食物得分</div></div>
-<div class="lp-stats">
-  <div class="lp-stat"><div class="ico">⭐</div><div class="val" id="score">0</div><div class="lbl">得分</div></div>
-  <div class="lp-stat"><div class="ico">⏱</div><div class="val" id="timeLeft">30</div><div class="lbl">剩余秒</div></div>
-  <div class="lp-stat"><div class="ico">🍽</div><div class="val" id="eaten">0</div><div class="lbl">吃掉</div></div>
-</div>
-<div class="game-stage" id="stage"><div class="mouth" id="mouth">😋</div></div>
-<button class="lp-btn block" id="startBtn" type="button" onclick="startGame()">开始游戏</button>
-<div class="lp-card" style="margin-top:12px"><h3>最近成绩</h3>
-  <div id="historyList" class="lp-list"><div class="lp-empty"><div class="ico">⏳</div><p>加载中…</p></div></div>
-</div>
-<div class="lp-modal-mask" id="endModal" onclick="if(event.target===this)closeModal()">
-  <div class="lp-modal" onclick="event.stopPropagation()">
-    <div class="handle"></div>
-    <div style="text-align:center;padding:8px 0 12px">
-      <div style="font-size:40px">🎉</div>
-      <div style="font-size:18px;font-weight:800;margin:8px 0">本局结束</div>
-      <div id="endMsg" style="color:var(--muted);font-size:13px"></div>
+    <div class="lp-hero">
+      <div class="emoji">🥄</div>
+      <div class="desc" id="heroDesc">给对方喂食：点掉落下的食物得分</div>
     </div>
-    <button class="lp-btn block" type="button" onclick="closeModal();startGame()">再来一局</button>
-    <button class="lp-btn block ghost" type="button" style="margin-top:8px" onclick="closeModal()">关闭</button>
-  </div>
-</div>
-
+    <div class="lp-stats">
+      <div class="lp-stat"><div class="ico">⭐</div><div class="val" id="score">0</div><div class="lbl">本局得分</div></div>
+      <div class="lp-stat"><div class="ico">⏱</div><div class="val" id="timeLeft">30</div><div class="lbl">剩余秒</div></div>
+      <div class="lp-stat"><div class="ico">🍽</div><div class="val" id="eaten">0</div><div class="lbl">喂到</div></div>
+    </div>
+    <div class="lp-stats" id="vsStats">
+      <div class="lp-stat"><div class="ico">🙋</div><div class="val" id="myBest">-</div><div class="lbl">我的最高分</div></div>
+      <div class="lp-stat"><div class="ico">💕</div><div class="val" id="partnerBest">-</div><div class="lbl" id="partnerBestLbl">对方最高分</div></div>
+    </div>
+    <div class="game-stage" id="stage"><div class="mouth" id="mouth">😋</div></div>
+    <button class="lp-btn block" id="startBtn" type="button" onclick="startGame()">开始喂食</button>
+    <div class="lp-card" style="margin-top:12px"><h3>互动记录</h3>
+      <div id="historyList" class="lp-list"><div class="lp-empty"><div class="ico">⏳</div><p>加载中…</p></div></div>
+    </div>
+    <div class="lp-modal-mask" id="endModal" onclick="if(event.target===this)closeModal()">
+      <div class="lp-modal" onclick="event.stopPropagation()">
+        <div class="handle"></div>
+        <div style="text-align:center;padding:8px 0 12px">
+          <div style="font-size:40px">🎉</div>
+          <div style="font-size:18px;font-weight:800;margin:8px 0" id="endTitle">本局结束</div>
+          <div id="endMsg" style="color:var(--muted);font-size:13px"></div>
+        </div>
+        <button class="lp-btn block" type="button" id="againBtn" onclick="closeModal();startGame()">再喂一局</button>
+        <button class="lp-btn block ghost" type="button" style="margin-top:8px" onclick="closeModal()">关闭</button>
+      </div>
+    </div>
   </main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/js/love-page.js"></script>
-
+<script src="/js/love-page.js?v=bubu-ui1"></script>
 <script>
 let userId = null;
+let partner = null;
+let partnerAvailable = false;
+const FOODS = ['🍓','🍰','🍩','🥟','🍜','🍙','🍪','🍎','🍇','🍦'];
+let score=0, eaten=0, timeLeft=30, timer=null, spawnTimer=null, running=false;
+
 (async function () {
   const u = await LovePage.ready({ chefOnly: false });
   if (!u) return;
   userId = LovePage.getUserId();
-  if (typeof window.__afterAuth === 'function') await window.__afterAuth();
+  await loadOverview();
 })();
 
+function partnerName() {
+  return (partner && (partner.nickname || partner.roleLabel)) || '对方';
+}
 
-const FOODS = ['🍓','🍰','🍩','🥟','🍜','🍙','🍪','🍎','🍇','🍦'];
-let score=0, eaten=0, timeLeft=30, timer=null, spawnTimer=null, running=false;
+async function loadOverview(){
+  const box = document.getElementById('historyList');
+  try {
+    const r = await LovePage.api('/api/feeding-game/overview?limit=8');
+    const d = (r.code === 200 && r.data) ? r.data : {};
+    partner = d.partner || null;
+    partnerAvailable = !!d.partnerAvailable;
+    const name = partnerName();
+    document.getElementById('pageTitle').textContent = partnerAvailable ? ('给' + name + '喂食') : '喂食大作战';
+    document.getElementById('heroDesc').textContent = partnerAvailable
+      ? ('给「' + name + '」（' + (partner.roleLabel || '') + '）喂食，点掉落下的食物得分')
+      : (d.message || '还没有可喂的家人，等对方加入家庭后再玩。现在不能假装在喂。');
+    const myBest = (d.myStats && d.myStats.bestScore) || 0;
+    const pBest = d.partnerStats ? (d.partnerStats.bestScore || 0) : '-';
+    document.getElementById('myBest').textContent = myBest;
+    document.getElementById('partnerBest').textContent = partnerAvailable ? pBest : '-';
+    document.getElementById('partnerBestLbl').textContent = partnerAvailable ? (name + '最高分') : '对方最高分';
+    const btn = document.getElementById('startBtn');
+    if (!partnerAvailable) {
+      btn.disabled = true;
+      btn.textContent = '还没有可喂的家人';
+    } else if (!running) {
+      btn.disabled = false;
+      btn.textContent = '开始给' + name + '喂食';
+    }
+    const arr = Array.isArray(d.interactions) ? d.interactions : [];
+    if (!arr.length) {
+      box.innerHTML = '<div class="lp-empty"><div class="ico">📝</div><p>' + (partnerAvailable ? '还没有互动记录' : '没有对方时无法记录对战') + '</p></div>';
+      return;
+    }
+    box.innerHTML = arr.map(h => {
+      const time = (h.createdAt || '').toString().slice(0,16).replace('T',' ');
+      const feeder = h.feederNickname || '家人';
+      const target = h.targetNickname || '';
+      const title = target ? (feeder + ' 喂了 ' + target) : (feeder + ' 的一局');
+      return `<div class="lp-item"><div class="row"><span class="title">${LovePage.escapeHtml(title)}</span><span class="meta">${LovePage.escapeHtml(time)}</span></div><div class="meta">得分 ${h.score??0} · 喂到 ${h.foodCount??h.eaten??'-'}</div></div>`;
+    }).join('');
+  } catch (e) {
+    box.innerHTML = '<div class="lp-empty"><p>加载失败</p></div>';
+  }
+}
+
 function updateDisplay(){
   document.getElementById('score').textContent=score;
   document.getElementById('timeLeft').textContent=timeLeft;
@@ -75,9 +132,13 @@ function updateDisplay(){
 }
 function startGame(){
   if(running) return;
+  if(!partnerAvailable){
+    LovePage.toast('还没有可喂的家人，不能开始');
+    return;
+  }
   running=true; score=0; eaten=0; timeLeft=30; updateDisplay();
   document.getElementById('startBtn').disabled=true;
-  document.getElementById('startBtn').textContent='进行中…';
+  document.getElementById('startBtn').textContent='正在给' + partnerName() + '喂食…';
   const stage=document.getElementById('stage');
   stage.querySelectorAll('.food,.score-pop').forEach(n=>n.remove());
   timer=setInterval(()=>{ timeLeft--; updateDisplay(); if(timeLeft<=0) endGame(); },1000);
@@ -99,45 +160,54 @@ function eatFood(el){
   if(!running||!el.parentNode) return;
   const pts=10+Math.floor(Math.random()*6);
   score+=pts; eaten++; updateDisplay();
-  const pop=document.createElement('div');
-  pop.className='score-pop'; pop.textContent='+'+pts; pop.style.left=el.style.left; pop.style.top='40%';
-  document.getElementById('stage').appendChild(pop);
-  setTimeout(()=>pop.remove(),800);
+  const stage=document.getElementById('stage');
   const mouth=document.getElementById('mouth');
-  mouth.classList.add('eat'); setTimeout(()=>mouth.classList.remove('eat'),120);
-  el.remove();
+  const reduce = window.LovePage && LovePage.prefersReducedMotion && LovePage.prefersReducedMotion();
+  const pop=document.createElement('div');
+  pop.className='score-pop'; pop.textContent='+'+pts;
+  pop.style.left=el.style.left; pop.style.top=(el.offsetTop||40)+'px';
+  stage.appendChild(pop);
+  setTimeout(function(){ if(pop.parentNode) pop.remove(); },800);
+  if (!reduce) {
+    const er=el.getBoundingClientRect();
+    const sr=stage.getBoundingClientRect();
+    const mr=mouth.getBoundingClientRect();
+    const dx=(mr.left+mr.width/2)-(er.left+er.width/2);
+    const dy=(mr.top+mr.height/3)-(er.top+er.height/2);
+    el.classList.add('eaten');
+    el.style.transform='translate('+dx+'px,'+dy+'px) scale(.3)';
+    el.style.opacity='0';
+    setTimeout(function(){ if(el.parentNode) el.remove(); },280);
+  } else {
+    el.remove();
+  }
+  mouth.classList.add('eat','yum');
+  setTimeout(function(){ mouth.classList.remove('eat','yum'); },400);
 }
 async function endGame(){
   running=false; clearInterval(timer); clearInterval(spawnTimer);
-  document.getElementById('startBtn').disabled=false;
-  document.getElementById('startBtn').textContent='开始游戏';
+  const name = partnerName();
+  const btn = document.getElementById('startBtn');
+  btn.disabled = !partnerAvailable;
+  btn.textContent = partnerAvailable ? ('开始给' + name + '喂食') : '还没有可喂的家人';
+  document.getElementById('endTitle').textContent = '给' + name + '喂完啦';
   let effect='';
   if(score>=200) effect=' · 解锁：超级大胃王';
   else if(score>=120) effect=' · 解锁：干饭达人';
   else if(score>=60) effect=' · 解锁：小吃货';
-  document.getElementById('endMsg').textContent=`得分 ${score} · 吃掉 ${eaten}`+effect;
+  document.getElementById('endMsg').textContent=`你喂了${name} · 得分 ${score} · 喂到 ${eaten}`+effect;
+  document.getElementById('againBtn').textContent = '再给' + name + '喂一局';
+  document.getElementById('stage').classList.add('celebrate');
+  setTimeout(function(){ document.getElementById('stage').classList.remove('celebrate'); }, 900);
+  if (window.LovePage && LovePage.burstFx) LovePage.burstFx(document.getElementById('endTitle'), ['💕','✨','🍽']);
   document.getElementById('endModal').classList.add('show');
   try{
-    await LovePage.api('/api/feeding-game/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({userId,score,eaten,foodCount:eaten,darkFoodCount:0,duration:30})});
+    const r = await LovePage.api('/api/feeding-game/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({userId,score,eaten,foodCount:eaten,darkFoodCount:0,duration:30})});
+    if (r && r.code && r.code !== 200) LovePage.toast(r.message || '记录未保存');
   }catch(e){}
-  await loadHistory();
+  await loadOverview();
 }
 function closeModal(){ document.getElementById('endModal').classList.remove('show'); }
-async function loadHistory(){
-  const box=document.getElementById('historyList');
-  try{
-    const r=await LovePage.api(`/api/feeding-game/history/${userId}?limit=10`);
-    const list=(r.code===200&&(r.data?.list||r.data))||[];
-    const arr=Array.isArray(list)?list:[];
-    if(!arr.length){ box.innerHTML='<div class="lp-empty"><div class="ico">📝</div><p>暂无成绩</p></div>'; return; }
-    box.innerHTML=arr.map(h=>{
-      const time=(h.createTime||h.createdAt||'').toString().slice(0,16).replace('T',' ');
-      return `<div class="lp-item"><div class="row"><span class="title">得分 ${h.score??0}</span><span class="meta">${LovePage.escapeHtml(time)}</span></div><div class="meta">吃掉 ${h.eaten??h.foodCount??'-'}</div></div>`;
-    }).join('');
-  }catch(e){ box.innerHTML='<div class="lp-empty"><p>加载失败</p></div>'; }
-}
-window.__afterAuth=loadHistory;
-
 </script>
 </body>
 </html>

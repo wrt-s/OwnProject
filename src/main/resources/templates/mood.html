@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#FCE8EE">
-<title>记录心情 · Love</title>
-<link rel="stylesheet" href="/css/love.css">
+<title>记录心情 · 布布大厨</title>
+<link rel="stylesheet" href="/css/love.css?v=bubu-ui1">
 <style>
 .mood-pick { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; margin:12px 0 16px; }
 .mood-opt {
@@ -80,7 +80,7 @@
   </main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/js/love-page.js"></script>
+<script src="/js/love-page.js?v=bubu-ui1"></script>
 <script>
 const MOODS_FALLBACK = [
   {code:'开心',emoji:'😄'},{code:'平静',emoji:'😌'},{code:'想你',emoji:'🥰'},
@@ -203,7 +203,7 @@ async function saveMood() {
   } catch (e) { LovePage.toast('网络错误'); }
 }
 async function deleteMood(id) {
-  if (!confirm('删除这条心情记录？')) return;
+  if (!await LovePage.confirm('删除这条心情记录？', { danger: true })) return;
   try {
     const r = await LovePage.api('/api/mood/delete/' + id, { method: 'DELETE' });
     if (r.code === 200) { LovePage.toast('已删除'); loadToday(); loadList(); }

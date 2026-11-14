@@ -129,14 +129,10 @@ public class AuthInterceptor implements HandlerInterceptor {
 
     private boolean isChefOnlyPage(String path) {
         return path.equals("/dashboard") || path.startsWith("/dashboard/")
-                || path.equals("/family-location") || path.startsWith("/family-location/")
                 || path.equals("/ai-settings") || path.startsWith("/ai-settings/");
     }
 
     private String chefDenyMessage(String path) {
-        if (path.startsWith("/family-location")) {
-            return "仅做餐方可查看家人位置";
-        }
         if (path.startsWith("/ai-settings")) {
             return "仅做餐方可配置小布参数";
         }
@@ -162,10 +158,6 @@ public class AuthInterceptor implements HandlerInterceptor {
         }
         // 点单方在线状态仅做餐方
         if (path.equals("/api/online/partner") || path.startsWith("/api/online/partner/")) {
-            return true;
-        }
-        // 家人位置列表仅做餐方
-        if (path.equals("/api/family-location/list") || path.startsWith("/api/family-location/list/")) {
             return true;
         }
         // 小布参数管理仅做餐方

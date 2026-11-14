@@ -80,19 +80,47 @@ public class TodoService {
     }
 
     public List<TodoItem> getUserTodos(Long familyId) {
-        LambdaQueryWrapper<TodoItem> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(TodoItem::getFamilyId, familyId)
-               .orderByAsc(TodoItem::getDueDate)
-               .orderByDesc(TodoItem::getCreatedAt);
-        return todoItemMapper.selectList(wrapper);
+        return listTodos(familyId, null, null, null);
     }
 
     public List<TodoItem> getTodosByStatus(Long familyId, String status) {
+        return listTodos(familyId, status, null, null);
+    }
+
+    /**
+     * 家庭待办列表：可选状态、关键词（标题/内容/备注/负责人）、排序。
+     * sort: default（截止时间 → 提醒时间 → 创建时间）、due、reminder、created、completed。
+     */
+    public List<TodoItem> listTodos(Long familyId, String status, String keyword, String sort) {
         LambdaQueryWrapper<TodoItem> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(TodoItem::getFamilyId, familyId)
-               .eq(TodoItem::getStatus, status)
-               .orderByAsc(TodoItem::getDueDate)
-               .orderByDesc(TodoItem::getCreatedAt);
+        wrapper.eq(TodoItem::getFamilyId, familyId);
+        if (status != null && !status.isBlank() && !"all".equalsIgnoreCase(status)) {
+            String st = status.trim();
+            if ("done".equalsIgnoreCase(st)) {
+                st = "completed";
+            }
+            wrapper.eq(TodoItem::getStatus, st);
+        }
+        if (keyword != null && !keyword.isBlank()) {
+            String kw = keyword.trim();
+            wrapper.and(w -> w.like(TodoItem::getTitle, kw)
+                    .or().like(TodoItem::getDescription, kw)
+                    .or().like(TodoItem::getAssignee, kw));
+        }
+        String sortKey = sort == null ? "default" : sort.trim().toLowerCase();
+        switch (sortKey) {
+            case "due" -> wrapper.orderByAsc(TodoItem::getDueDate)
+                    .orderByDesc(TodoItem::getCreatedAt);
+            case "reminder" -> wrapper.orderByAsc(TodoItem::getReminderTime)
+                    .orderByAsc(TodoItem::getDueDate)
+                    .orderByDesc(TodoItem::getCreatedAt);
+            case "created" -> wrapper.orderByDesc(TodoItem::getCreatedAt);
+            case "completed" -> wrapper.orderByDesc(TodoItem::getCompletedAt)
+                    .orderByDesc(TodoItem::getCreatedAt);
+            default -> wrapper.orderByAsc(TodoItem::getDueDate)
+                    .orderByAsc(TodoItem::getReminderTime)
+                    .orderByDesc(TodoItem::getCreatedAt);
+        }
         return todoItemMapper.selectList(wrapper);
     }
 
@@ -101,6 +129,7 @@ public class TodoService {
         wrapper.eq(TodoItem::getFamilyId, familyId)
                .eq(TodoItem::getAssignee, assignee)
                .orderByAsc(TodoItem::getDueDate)
+               .orderByAsc(TodoItem::getReminderTime)
                .orderByDesc(TodoItem::getCreatedAt);
         return todoItemMapper.selectList(wrapper);
     }
@@ -108,9 +137,10 @@ public class TodoService {
     public void completeTodo(Long id) {
         TodoItem todoItem = todoItemMapper.selectById(id);
         if (todoItem != null) {
-            todoItem.setStatus("completed");
-            todoItem.setCompletedAt(LocalDateTime.now(ZONE));
-            todoItemMapper.updateById(todoItem);
+            todoItemMapper.update(null, new LambdaUpdateWrapper<TodoItem>()
+                    .eq(TodoItem::getId, id)
+                    .set(TodoItem::getStatus, "completed")
+                    .set(TodoItem::getCompletedAt, LocalDateTime.now(ZONE)));
             log.info("完成待办事项: {}", id);
         }
     }
@@ -118,9 +148,10 @@ public class TodoService {
     public void reopenTodo(Long id) {
         TodoItem todoItem = todoItemMapper.selectById(id);
         if (todoItem != null) {
-            todoItem.setStatus("pending");
-            todoItem.setCompletedAt(null);
-            todoItemMapper.updateById(todoItem);
+            todoItemMapper.update(null, new LambdaUpdateWrapper<TodoItem>()
+                    .eq(TodoItem::getId, id)
+                    .set(TodoItem::getStatus, "pending")
+                    .set(TodoItem::getCompletedAt, null));
             log.info("重新打开待办事项: {}", id);
         }
     }

@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#FCE8EE">
-<title>和小布聊聊 · Love</title>
-<link rel="stylesheet" href="/css/love.css">
+<title>和小布聊聊 · 布布大厨</title>
+<link rel="stylesheet" href="/css/love.css?v=bubu-ui1">
 <style>
 .xb-wrap { display:flex; flex-direction:column; height:calc(100vh - 56px); max-height:calc(100dvh - 56px); }
 .xb-hero { padding:12px 4px 8px; text-align:center; }
@@ -120,7 +120,7 @@
   </main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/js/love-page.js"></script>
+<script src="/js/love-page.js?v=bubu-ui1"></script>
 <script>
 const LS_KEY = 'love_xiaobu_history_v1';
 const CART_KEY = 'love_cart';
@@ -392,14 +392,21 @@ async function applyAction(data) {
     } catch (e) {}
   } else if (a === 'anni_countdown') {
     if (data.daysLeft != null) LovePage.toast((data.name || '纪念日') + ' 还有 ' + data.daysLeft + ' 天');
-  } else if (a === 'query_orders' || a === 'query_todos' || a === 'query_notes' || a === 'query_checkin' || a === 'query_achievements') {
-    const toastMap = { query_orders:'已查询订单', query_todos:'已查询待办', query_notes:'已查询记事本', query_checkin:'已查询签到', query_achievements:'已查询成就' };
-    LovePage.toast(toastMap[a] || '已查询');
+  } else if (a === 'query_orders' || a === 'query_todos' || a === 'query_notes' || a === 'query_checkin' || a === 'query_achievements' || a === 'query_coins' || a === 'query_partner' || a === 'query_bundle') {
+    const toastMap = { query_orders:'已查询订单', query_todos:'已查询待办', query_notes:'已查询记事本', query_checkin:'已查询签到', query_achievements:'已查询成就', query_coins:'已查询爱心币', query_partner:'已查询对方名字' };
+    if (a === 'query_bundle') {
+      const names = { query_orders:'订单', query_todos:'待办', query_notes:'记事本', query_checkin:'签到', query_achievements:'成就', query_coins:'爱心币', anni_countdown:'纪念日', query_partner:'对方' };
+      const acts = Array.isArray(data.actions) ? data.actions : [];
+      const labels = acts.map(function(x){ return names[x] || ''; }).filter(Boolean);
+      LovePage.toast(labels.length ? ('已查询' + labels.join('和')) : '已查询');
+    } else {
+      LovePage.toast(toastMap[a] || '已查询');
+    }
   }
   attachNavigate(data);
 }
 function attachNavigate(data) {
-  if (!data || !data.navigate) return;
+  if (!data) return;
   const labels = {
     '/order-history': '去订单页看看 →',
     '/todos': '去待办页看看 →',
@@ -407,16 +414,31 @@ function attachNavigate(data) {
     '/checkin': '去签到页看看 →',
     '/achievements': '去成就页看看 →'
   };
+  let paths = [];
+  if (Array.isArray(data.navigates) && data.navigates.length) {
+    data.navigates.forEach(function(item){
+      if (!item) return;
+      const href = typeof item === 'string' ? item : (item.path || '');
+      if (href) paths.push(href);
+    });
+  } else if (data.navigate) {
+    paths = [data.navigate];
+  }
+  if (!paths.length) return;
   const box = document.getElementById('xbMsgs');
   if (!box) return;
   const rows = box.querySelectorAll('.xb-row.bot');
   const last = rows[rows.length - 1];
-  if (!last || last.querySelector('.xb-nav')) return;
-  const a = document.createElement('a');
-  a.className = 'xb-nav';
-  a.href = data.navigate;
-  a.textContent = labels[data.navigate] || '去看看 →';
-  last.appendChild(a);
+  if (!last) return;
+  paths.forEach(function(href){
+    const exists = Array.prototype.some.call(last.querySelectorAll('.xb-nav'), function(n){ return n.getAttribute('href') === href; });
+    if (exists) return;
+    const a = document.createElement('a');
+    a.className = 'xb-nav';
+    a.href = href;
+    a.textContent = labels[href] || '去看看 →';
+    last.appendChild(a);
+  });
   box.scrollTop = box.scrollHeight;
 }
 async function sendChat() {

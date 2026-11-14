@@ -4,11 +4,37 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#FCE8EE">
-<title>幸运币押注 · Love</title>
-<link rel="stylesheet" href="/css/love.css">
+<title>幸运币押注 · 布布大厨</title>
+<link rel="stylesheet" href="/css/love.css?v=bubu-ui1">
 
 <style>
-
+.dice-stage{text-align:center;margin-top:14px;min-height:96px;}
+.dice{
+  width:64px;height:64px;margin:0 auto;border-radius:14px;
+  background:linear-gradient(160deg,#fff,#FFF5F7);
+  border:2px solid #F3D5DC; box-shadow:0 6px 16px rgba(232,90,122,.2);
+  display:flex;align-items:center;justify-content:center;
+  transform-style:preserve-3d;
+}
+.dice.rolling{animation:diceShake .12s linear infinite;}
+.dice.land{animation:diceLand .35s ease;}
+.dice-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;width:40px;height:40px;}
+.dice-grid .pip{width:8px;height:8px;border-radius:50%;background:transparent;}
+.dice-grid .pip.on{background:#2C292A;}
+.dice-result{margin-top:8px;font-size:13px;font-weight:700;color:var(--text-2);}
+@keyframes diceShake{
+  0%{transform:rotate(-18deg) rotateX(12deg) scale(1.05)}
+  50%{transform:rotate(16deg) rotateX(-14deg) scale(1.08)}
+  100%{transform:rotate(-10deg) rotateY(12deg) scale(1.04)}
+}
+@keyframes diceLand{
+  0%{transform:scale(1.15)}
+  60%{transform:scale(.96)}
+  100%{transform:scale(1)}
+}
+@media (prefers-reduced-motion: reduce){
+  .dice.rolling,.dice.land{animation:none;}
+}
 </style>
 </head>
 <body>
@@ -37,7 +63,10 @@
   <div class="lp-field"><label>押注金额</label><input id="betAmount" type="number" min="1" value="10" oninput="updateBetHint()"></div>
   <div id="betHint" style="font-size:12px;color:var(--muted);margin-bottom:12px">选择方向并输入金额</div>
   <button class="lp-btn block" id="betBtn" type="button" onclick="placeBet()">确认押注</button>
-  <div id="diceAnim" style="text-align:center;font-size:48px;margin-top:12px;display:none">🎲</div>
+  <div class="dice-stage" id="diceStage" hidden>
+    <div class="dice" id="dice" aria-hidden="true"></div>
+    <div class="dice-result" id="diceResult"></div>
+  </div>
 </div>
 <div class="lp-card">
   <h3>押注记录</h3>
@@ -47,7 +76,7 @@
   </main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/js/love-page.js"></script>
+<script src="/js/love-page.js?v=bubu-ui1"></script>
 
 <script>
 
@@ -111,15 +140,60 @@ async function loadHistory() {
     }).join('');
   } catch(e){ box.innerHTML = '<div class="lp-empty"><p>加载失败</p></div>'; }
 }
+const DICE_PIPS = {1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+function renderDiceFace(el, n){
+  const pips = DICE_PIPS[n] || [];
+  el.innerHTML = '<div class="dice-grid">' + Array.from({length:9}, function(_,i){
+    return '<span class="pip' + (pips.indexOf(i)>=0 ? ' on' : '') + '"></span>';
+  }).join('') + '</div>';
+}
+async function playDiceRoll(finalPoint){
+  const stage = document.getElementById('diceStage');
+  const dice = document.getElementById('dice');
+  const lab = document.getElementById('diceResult');
+  stage.hidden = false;
+  lab.textContent = '摇骰中…';
+  const target = Number(finalPoint);
+  if (prefersMotionOff() || !target || target < 1 || target > 6) {
+    if (target >= 1 && target <= 6) renderDiceFace(dice, target);
+    dice.classList.remove('rolling');
+    return;
+  }
+  dice.classList.add('rolling');
+  const endAt = Date.now() + 1100;
+  while (Date.now() < endAt) {
+    renderDiceFace(dice, 1 + Math.floor(Math.random()*6));
+    await sleep(70);
+  }
+  dice.classList.remove('rolling');
+  renderDiceFace(dice, target);
+  dice.classList.add('land');
+  setTimeout(function(){ dice.classList.remove('land'); }, 400);
+}
+
+function prefersMotionOff(){
+  return window.LovePage && typeof LovePage.prefersReducedMotion === 'function'
+    ? LovePage.prefersReducedMotion()
+    : !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+function fxBurst(el, symbols){
+  if (window.LovePage && typeof LovePage.burstFx === 'function') LovePage.burstFx(el, symbols);
+}
+function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+
 async function placeBet() {
   if (!selectedBet) { LovePage.toast('请选择押注方向'); return; }
   const amount = Number(document.getElementById('betAmount').value);
   if (!amount || amount <= 0) { LovePage.toast('请输入金额'); return; }
   const btn = document.getElementById('betBtn');
   btn.disabled = true;
-  const dice = document.getElementById('diceAnim');
-  dice.style.display = 'block';
-  dice.textContent = '🎲';
+  const stage = document.getElementById('diceStage');
+  const dice = document.getElementById('dice');
+  const lab = document.getElementById('diceResult');
+  stage.hidden = false;
+  lab.textContent = '摇骰中…';
+  renderDiceFace(dice, 1 + Math.floor(Math.random()*6));
+  if (!prefersMotionOff()) dice.classList.add('rolling');
   try {
     const r = await LovePage.api('/api/betting/place', {
       method:'POST', headers:{'Content-Type':'application/json'},
@@ -128,14 +202,24 @@ async function placeBet() {
     if (r.code === 200 || r.success) {
       const d = r.data || r;
       const point = d.diceResult ?? d.dice ?? d.point ?? d.resultPoint;
-      dice.textContent = '🎲 ' + (point != null ? point : '');
+      const n = Number(point);
+      await playDiceRoll(n);
       const win = d.win === true || d.isWin === 1 || d.isWin === true || d.result === 'WIN';
       const payout = d.rewardAmount ?? d.payout ?? d.winAmount ?? amount;
-      LovePage.toast(win ? `赢了！+${payout}` : `没中，点数 ${point ?? '-'}`);
+      lab.textContent = (Number.isFinite(n) ? ('点数 ' + n + ' · ') : '') + (win ? '赢了' : '没中');
+      if (win) fxBurst(dice, ['💖','✨','★']);
+      LovePage.toast(win ? ('赢了！+' + payout) : ('没中，点数 ' + (point ?? '-')));
       await loadBalance(); await loadStats(); await loadHistory();
-    } else LovePage.toast(r.message || '押注失败');
-  } catch(e){ LovePage.toast('网络错误'); }
-  finally { btn.disabled = false; setTimeout(()=> dice.style.display='none', 1800); }
+    } else {
+      dice.classList.remove('rolling');
+      lab.textContent = '';
+      LovePage.toast(r.message || '押注失败');
+    }
+  } catch(e){
+    dice.classList.remove('rolling');
+    lab.textContent = '';
+    LovePage.toast('网络错误');
+  } finally { btn.disabled = false; }
 }
 window.__afterAuth = async () => { await loadBalance(); await loadStats(); await loadHistory(); };
 

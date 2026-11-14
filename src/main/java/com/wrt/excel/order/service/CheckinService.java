@@ -3,6 +3,7 @@ package com.wrt.excel.order.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.wrt.excel.order.entity.DailyCheckin;
 import com.wrt.excel.order.mapper.DailyCheckinMapper;
+import com.wrt.excel.order.util.LoveZone;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -35,7 +36,7 @@ public class CheckinService {
     public Map<String, Object> checkin(Long userId) {
         Map<String, Object> result = new HashMap<>();
         
-        LocalDate today = LocalDate.now();
+        LocalDate today = LoveZone.today();
         
         // 检查今天是否已经签到
         LambdaQueryWrapper<DailyCheckin> wrapper = new LambdaQueryWrapper<>();
@@ -138,7 +139,7 @@ public class CheckinService {
      * @return 是否已签到
      */
     public boolean isCheckedInToday(Long userId) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = LoveZone.today();
         LambdaQueryWrapper<DailyCheckin> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(DailyCheckin::getUserId, userId)
                .eq(DailyCheckin::getCheckinDate, today);
@@ -160,7 +161,7 @@ public class CheckinService {
         long totalDays = dailyCheckinMapper.selectCount(totalWrapper);
         
         // 本月签到天数
-        LocalDate firstDayOfMonth = LocalDate.now().withDayOfMonth(1);
+        LocalDate firstDayOfMonth = LoveZone.today().withDayOfMonth(1);
         LambdaQueryWrapper<DailyCheckin> monthWrapper = new LambdaQueryWrapper<>();
         monthWrapper.eq(DailyCheckin::getUserId, userId)
                     .ge(DailyCheckin::getCheckinDate, firstDayOfMonth);
@@ -176,7 +177,7 @@ public class CheckinService {
         int currentContinuousDays = 0;
         if (latestCheckin != null && latestCheckin.getCheckinDate() != null) {
             LocalDate latestDate = latestCheckin.getCheckinDate();
-            LocalDate today = LocalDate.now();
+            LocalDate today = LoveZone.today();
             if (latestDate.equals(today) || latestDate.equals(today.minusDays(1))) {
                 Integer cd = latestCheckin.getContinuousDays();
                 currentContinuousDays = cd != null ? cd : 0;
@@ -221,11 +222,11 @@ public class CheckinService {
         
         // 今日签到人数
         LambdaQueryWrapper<DailyCheckin> todayWrapper = new LambdaQueryWrapper<>();
-        todayWrapper.eq(DailyCheckin::getCheckinDate, LocalDate.now());
+        todayWrapper.eq(DailyCheckin::getCheckinDate, LoveZone.today());
         long todayCheckins = dailyCheckinMapper.selectCount(todayWrapper);
         
         // 本月签到次数
-        LocalDate firstDayOfMonth = LocalDate.now().withDayOfMonth(1);
+        LocalDate firstDayOfMonth = LoveZone.today().withDayOfMonth(1);
         LambdaQueryWrapper<DailyCheckin> monthWrapper = new LambdaQueryWrapper<>();
         monthWrapper.ge(DailyCheckin::getCheckinDate, firstDayOfMonth);
         long monthCheckins = dailyCheckinMapper.selectCount(monthWrapper);

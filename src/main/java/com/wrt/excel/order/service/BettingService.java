@@ -5,6 +5,7 @@ import com.wrt.excel.order.entity.BettingRecord;
 import com.wrt.excel.order.entity.UserDailyBettingStats;
 import com.wrt.excel.order.mapper.BettingRecordMapper;
 import com.wrt.excel.order.mapper.UserDailyBettingStatsMapper;
+import com.wrt.excel.order.util.LoveZone;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -82,7 +83,7 @@ public class BettingService {
         }
         
         // 4. 检查每日押注次数和锁定状态
-        LocalDate today = LocalDate.now();
+        LocalDate today = LoveZone.today();
         UserDailyBettingStats dailyStats = getOrCreateDailyStats(userId, today);
         
         if (dailyStats.getIsLocked() == 1) {
@@ -289,7 +290,7 @@ public class BettingService {
         Map<String, Object> stats = new HashMap<>();
         
         // 今日统计
-        LocalDate today = LocalDate.now();
+        LocalDate today = LoveZone.today();
         UserDailyBettingStats dailyStats = getOrCreateDailyStats(userId, today);
         
         stats.put("todayBets", dailyStats.getTotalBets());

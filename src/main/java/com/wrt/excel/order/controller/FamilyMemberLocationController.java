@@ -4,11 +4,15 @@ import com.wrt.excel.order.entity.FamilyMemberLocation;
 import com.wrt.excel.order.entity.User;
 import com.wrt.excel.order.service.AuthService;
 import com.wrt.excel.order.service.FamilyMemberLocationService;
+import com.wrt.excel.order.service.FamilyMemberLocationTrailService;
 import jakarta.servlet.http.HttpSession;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,15 +20,21 @@ import java.util.Map;
 /**
  * 家人位置 API
  * - POST /api/family-location/report  任意已登录角色上报自己位置
- * - GET  /api/family-location/list    仅 CHEF 可看家庭列表
+ * - GET  /api/family-location/list    同一家庭已登录成员可看最新位置
+ * - GET  /api/family-location/trail   同一家庭已登录成员可看足迹
  */
 @Slf4j
 @RestController
 @RequestMapping("/api/family-location")
 public class FamilyMemberLocationController {
 
+    private static final DateTimeFormatter DAY_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+
     @Autowired
     private FamilyMemberLocationService locationService;
+
+    @Autowired
+    private FamilyMemberLocationTrailService trailService;
 
     @Autowired
     private AuthService authService;
@@ -74,6 +84,11 @@ public class FamilyMemberLocationController {
                 if (meters < 8.0) changed = false;
             }
             String locStatus = outcome.locStatus != null ? outcome.locStatus : (changed ? "updated" : "unchanged");
+            try {
+                trailService.recordAfterReport(user, saved, locStatus);
+            } catch (Exception trailEx) {
+                log.warn("写入足迹失败 userId={}: {}", user.getId(), trailEx.toString());
+            }
             String message = "位置已更新";
             if ("coarse_rejected".equals(locStatus)) {
                 message = "已拒绝粗略定位，保留上次精确位置";
@@ -99,7 +114,7 @@ public class FamilyMemberLocationController {
     }
 
     /**
-     * CHEF 查看家庭成员位置列表。
+     * 同一家庭已登录成员查看最新位置列表。
      * 可选 query: originLat, originLng（刷新时用刚拿到的自己坐标算距离）
      */
     @GetMapping("/list")
@@ -112,11 +127,6 @@ public class FamilyMemberLocationController {
             if (user == null) {
                 result.put("code", 401);
                 result.put("message", "请先登录");
-                return result;
-            }
-            if (!user.isChef()) {
-                result.put("code", 403);
-                result.put("message", "仅做餐方可查看家人位置");
                 return result;
             }
             Long fid = user.getFamilyId() != null ? user.getFamilyId() : AuthService.DEFAULT_FAMILY_ID;
@@ -139,6 +149,54 @@ public class FamilyMemberLocationController {
             result.put("count", list.size());
         } catch (Exception e) {
             log.error("获取家人位置列表失败", e);
+            result.put("code", 500);
+            result.put("message", e.getMessage());
+        }
+        return result;
+    }
+
+    /**
+     * 同一家庭已登录成员按天查看足迹。
+     * query: day=yyyy-MM-dd（默认今天，Asia/Shanghai），userId 可选（须为同一家庭成员）
+     */
+    @GetMapping("/trail")
+    public Map<String, Object> trail(@RequestParam(required = false) String day,
+                                     @RequestParam(required = false) Long userId,
+                                     HttpSession session) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            User user = authService.currentUser(session);
+            if (user == null) {
+                result.put("code", 401);
+                result.put("message", "请先登录");
+                return result;
+            }
+            Long fid = user.getFamilyId() != null ? user.getFamilyId() : AuthService.DEFAULT_FAMILY_ID;
+            LocalDate qDay = null;
+            if (day != null && !day.isBlank()) {
+                try {
+                    qDay = LocalDate.parse(day.trim(), DAY_FMT);
+                } catch (DateTimeParseException e) {
+                    result.put("code", 400);
+                    result.put("message", "日期格式应为 yyyy-MM-dd");
+                    return result;
+                }
+            }
+            Long filterUserId = userId;
+            if (filterUserId != null) {
+                List<User> familyUsers = locationService.listFamilyUsers(fid);
+                if (!trailService.isFamilyMember(familyUsers, filterUserId)) {
+                    result.put("code", 400);
+                    result.put("message", "只能查看自家成员的足迹");
+                    return result;
+                }
+            }
+            Map<String, Object> data = trailService.listTrail(fid, user.getId(), qDay, filterUserId);
+            result.put("code", 200);
+            result.put("data", data);
+            result.put("count", data.get("count"));
+        } catch (Exception e) {
+            log.error("获取家人位置足迹失败", e);
             result.put("code", 500);
             result.put("message", e.getMessage());
         }

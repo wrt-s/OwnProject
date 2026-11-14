@@ -124,4 +124,9 @@ public class PageController {
     public String familyLocation() {
         return "family-location";
     }
+
+    @GetMapping("/wish")
+    public String wish() {
+        return "wish";
+    }
 }

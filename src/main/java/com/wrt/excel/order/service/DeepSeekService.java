@@ -630,6 +630,15 @@ public class DeepSeekService {
      * 严禁在无工具成功时由模型口嗨宣称成功。
      */
     public Map<String, Object> chatXiaobu(String userMessage, List<Map<String, String>> history) {
+        return chatXiaobu(userMessage, history, null, null);
+    }
+
+    /**
+     * @param memoryBrief 会话内短期记忆摘要，注入 system，控制体积
+     * @param memory 最近查询上下文，供本地多模块/追问解析（不把数据库交给模型）
+     */
+    public Map<String, Object> chatXiaobu(String userMessage, List<Map<String, String>> history,
+                                          String memoryBrief, XiaobuChatMemory.State memory) {
         Map<String, Object> out = new LinkedHashMap<>();
         if (!StringUtils.hasText(userMessage)) {
             out.put("ok", false);
@@ -640,7 +649,7 @@ public class DeepSeekService {
         String text = userMessage.trim();
 
         // 1) 订单/待办/签到/成就/币/心情/纪念日 —— 本地意图，必须由 Controller 读库后才能回成功话
-        Map<String, Object> meta = tryXiaobuMetaIntent(text);
+        Map<String, Object> meta = tryXiaobuMetaIntent(text, memory);
         if (meta != null) {
             return meta;
         }
@@ -725,6 +734,9 @@ public class DeepSeekService {
             if (looksLikeFoodChat(text)) {
                 String menuBlock = buildMenuContextBlock();
                 chatSystem = aiBotConfigService.getSystemPrompt() + "\n\n" + menuBlock;
+            }
+            if (StringUtils.hasText(memoryBrief)) {
+                chatSystem = chatSystem + "\n\n" + memoryBrief;
             }
             String reply = callDeepSeekChat(chatSystem, history, chatUser, aiBotConfigService.getTempChat());
             reply = reply == null ? "" : reply.trim();
@@ -1107,65 +1119,45 @@ public class DeepSeekService {
     /**
      * 查询订单/待办/记事本/签到/成就/爱心币 / 记心情 / 纪念日倒计时 —— 仅返回 action，由 Controller 读库后生成 reply。
      */
-    private Map<String, Object> tryXiaobuMetaIntent(String text) {
+    /**
+     * 查询订单/待办/记事本/签到/成就/爱心币 / 记心情 / 纪念日倒计时 —— 仅返回 action，由 Controller 读库后生成 reply。
+     * 一句话可命中多个只读查询；写心情仍走原有单动作，本步不新增改库能力。
+     */
+    private Map<String, Object> tryXiaobuMetaIntent(String text, XiaobuChatMemory.State memory) {
         String t = text == null ? "" : text.trim();
         if (!StringUtils.hasText(t)) return null;
         String compact = t.replaceAll("\\s+", "");
 
-        // 待办 / 订单 / 记事本检索（避开「下单/加购」等写入意图）
-        XiaobuSearchIntent.Hit searchHit = XiaobuSearchIntent.detect(t);
-        if (searchHit != null) {
-            boolean orderWrite = "query_orders".equals(searchHit.action)
-                    && (looksLikeAddIntent(t) || compact.contains("下单"));
-            if (!orderWrite) {
-                return metaAction(searchHit.action, searchHit.status, searchHit.keyword);
+        List<String> lastActions = memory != null && memory.lastActions != null ? memory.lastActions : List.of();
+        String lastStatus = memory != null ? memory.lastStatus : null;
+        String lastKeyword = memory != null ? memory.lastKeyword : null;
+        List<XiaobuSearchIntent.Hit> hits = new ArrayList<>();
+        for (XiaobuSearchIntent.Hit hit : XiaobuSearchIntent.resolve(t, lastActions, lastStatus, lastKeyword)) {
+            if (hit == null || !StringUtils.hasText(hit.action)) continue;
+            // 避开「下单/加购」等写入意图，让后面的点单工具处理
+            if (XiaobuSearchIntent.QUERY_ORDERS.equals(hit.action)
+                    && (looksLikeAddIntent(t) || compact.contains("下单"))) {
+                continue;
             }
+            hits.add(hit);
         }
 
-        // query_checkin（只查状态，不代签）
-        if (looksLikeQueryCheckin(compact)) {
-            return metaAction("query_checkin");
+        if (!hits.isEmpty()) {
+            if (hits.size() == 1) {
+                return hitToMeta(hits.get(0));
+            }
+            return bundleMeta(hits);
         }
 
-        // query_achievements
-        if (looksLikeQueryAchievements(compact)) {
-            return metaAction("query_achievements");
-        }
-
-        // query_coins
-        if (compact.contains("爱心币") || compact.contains("余额") || compact.contains("多少币")
-                || compact.contains("还有多少币") || compact.contains("币还剩") || compact.contains("查币")
-                || compact.equals("币") || compact.contains("我的币")) {
-            Map<String, Object> out = new LinkedHashMap<>();
-            out.put("ok", true);
-            out.put("code", 200);
-            out.put("action", "query_coins");
-            out.put("message", "query_coins");
-            out.put("reply", ""); // Controller 填真实余额
-            return out;
-        }
-
-        // anni_countdown
-        if (compact.contains("纪念日") || compact.contains("还有几天") || compact.contains("下一个纪念日")
+        // 单独说「还有几天」时仍按纪念日查；避免和待办等模块抢意图
+        if (compact.contains("还有几天") || compact.contains("下一个纪念日") || compact.contains("纪念日")
                 || (compact.contains("周年") && (compact.contains("还有") || compact.contains("几天") || compact.contains("多久")))) {
-            Map<String, Object> out = new LinkedHashMap<>();
-            out.put("ok", true);
-            out.put("code", 200);
-            out.put("action", "anni_countdown");
-            out.put("message", "anni_countdown");
-            String keyword = t;
-            for (String strip : List.of("下一个", "最近的", "最近", "查询", "看看", "问一下", "还有几天", "纪念日", "倒计时", "是什么时候", "？", "?")) {
-                keyword = keyword.replace(strip, "");
-            }
-            keyword = keyword.trim();
-            if (StringUtils.hasText(keyword) && keyword.length() <= 20) {
-                out.put("keyword", keyword);
-            }
-            out.put("reply", "");
+            Map<String, Object> out = metaAction(XiaobuSearchIntent.ANNI_COUNTDOWN, null,
+                    XiaobuSearchIntent.extractAnniKeyword(t));
             return out;
         }
 
-        // save_mood
+        // save_mood（已有写入，非本步新增：不记待办、不改订单状态、不代下单）
         String mood = extractMoodCode(t);
         boolean moodAsk = (compact.contains("心情") || compact.contains("记录心情") || compact.startsWith("我"))
                 && mood != null;
@@ -1194,6 +1186,25 @@ public class DeepSeekService {
             return out;
         }
         return null;
+    }
+
+    private static Map<String, Object> hitToMeta(XiaobuSearchIntent.Hit hit) {
+        return metaAction(hit.action, hit.status, hit.keyword);
+    }
+
+    private static Map<String, Object> bundleMeta(List<XiaobuSearchIntent.Hit> hits) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("code", 200);
+        out.put("action", "query_bundle");
+        out.put("message", "query_bundle");
+        out.put("reply", "");
+        List<Map<String, Object>> actions = new ArrayList<>();
+        for (XiaobuSearchIntent.Hit hit : hits) {
+            actions.add(XiaobuSearchIntent.toMetaMap(hit));
+        }
+        out.put("actions", actions);
+        return out;
     }
 
     private static Map<String, Object> metaAction(String action) {

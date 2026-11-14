@@ -230,6 +230,35 @@ public class AuthService {
         return null;
     }
 
+    /**
+     * 同一家庭的对方：ORDERER 找 CHEF，CHEF 找 ORDERER；
+     * 没有对应角色则退回家庭里除自己外的第一人；没有则 null。
+     */
+    public User findFamilyPartner(Long userId) {
+        if (userId == null) return null;
+        User me = userMapper.selectById(userId);
+        if (me == null) return null;
+        Long fid = me.getFamilyId() != null ? me.getFamilyId() : DEFAULT_FAMILY_ID;
+        List<User> list = userMapper.selectList(new LambdaQueryWrapper<User>()
+                .eq(User::getFamilyId, fid));
+        if (list == null) return null;
+        User roleMatch = null;
+        User anyOther = null;
+        for (User u : list) {
+            if (u == null || u.getId() == null || u.getId().equals(userId)) continue;
+            if (anyOther == null) anyOther = u;
+            if (me.isOrderer() && u.isChef()) {
+                roleMatch = u;
+                break;
+            }
+            if (me.isChef() && u.isOrderer()) {
+                roleMatch = u;
+                break;
+            }
+        }
+        return roleMatch != null ? roleMatch : anyOther;
+    }
+
     public static Long resolveTargetUserId(HttpSession session, Long clientUserId) {
         Long sid = requireSessionUserId(session);
         if (clientUserId == null || Objects.equals(clientUserId, sid)) {

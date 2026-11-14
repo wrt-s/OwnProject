@@ -84,18 +84,28 @@ public class CartController {
             Map<String, Object> item = normalizeItem((Map<String, Object>) o);
             if (item == null) continue;
             Long id = ((Number) item.get("dishId")).longValue();
+            Long recId = asLong(item.get("blindBoxRecordId"));
             boolean found = false;
             for (Map<String, Object> existing : cart) {
-                if (((Number) existing.get("dishId")).longValue() == id) {
+                if (((Number) existing.get("dishId")).longValue() != id) continue;
+                Long existRec = asLong(existing.get("blindBoxRecordId"));
+                // 优惠行不与原价行、不同记录混成一条
+                if (!java.util.Objects.equals(recId, existRec)) continue;
+                if (recId != null) {
+                    // 同一张优惠不可再叠加一份；已有数量保持不变（下单时仍只对 1 份打折）
+                    if (item.get("price") != null) existing.put("price", item.get("price"));
+                    if (item.get("originalPrice") != null) existing.put("originalPrice", item.get("originalPrice"));
+                    if (item.get("discountPrice") != null) existing.put("discountPrice", item.get("discountPrice"));
+                    if (item.get("expiresAt") != null) existing.put("expiresAt", item.get("expiresAt"));
+                } else {
                     int q = ((Number) existing.get("quantity")).intValue()
                             + ((Number) item.get("quantity")).intValue();
                     existing.put("quantity", Math.min(99, q));
-                    if (item.get("dishName") != null) existing.put("dishName", item.get("dishName"));
-                    if (item.get("price") != null) existing.put("price", item.get("price"));
-                    if (item.get("priceType") != null) existing.put("priceType", item.get("priceType"));
-                    found = true;
-                    break;
                 }
+                if (item.get("dishName") != null) existing.put("dishName", item.get("dishName"));
+                if (item.get("priceType") != null) existing.put("priceType", item.get("priceType"));
+                found = true;
+                break;
             }
             if (!found) cart.add(item);
             merged++;
@@ -141,6 +151,25 @@ public class CartController {
         row.put("priceType", it.get("priceType") == null ? "爱心币" : String.valueOf(it.get("priceType")));
         row.put("quantity", qty);
         row.put("remark", it.get("remark") == null ? "" : String.valueOf(it.get("remark")));
+        Long recId = asLong(it.get("blindBoxRecordId"));
+        if (recId != null && recId > 0) {
+            row.put("blindBoxRecordId", recId);
+            if (it.get("originalPrice") != null) row.put("originalPrice", it.get("originalPrice"));
+            if (it.get("discountPrice") != null) row.put("discountPrice", it.get("discountPrice"));
+            if (it.get("expiresAt") != null) row.put("expiresAt", it.get("expiresAt"));
+        }
         return row;
+    }
+
+    private static Long asLong(Object raw) {
+        if (raw == null) return null;
+        String s = String.valueOf(raw).trim();
+        if (s.isEmpty() || "null".equalsIgnoreCase(s)) return null;
+        try {
+            long v = Long.parseLong(s);
+            return v > 0 ? v : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 }

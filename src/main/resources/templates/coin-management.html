@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#FCE8EE">
-<title>爱心币管理 · Love</title>
-<link rel="stylesheet" href="/css/love.css">
+<title>爱心币管理 · 布布大厨</title>
+<link rel="stylesheet" href="/css/love.css?v=bubu-ui1">
 
 <style>
 
@@ -108,7 +108,7 @@
   </main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/js/love-page.js"></script>
+<script src="/js/love-page.js?v=bubu-ui1"></script>
 
 <script>
 
@@ -343,7 +343,7 @@ async function loadRewardTasks() {
   } catch (e) { box.innerHTML = '<div class="lp-empty"><p>加载失败</p></div>'; }
 }
 async function claimTask(taskId) {
-  if (!confirm('确认已完成该任务？')) return;
+  if (!await LovePage.confirm('确认已完成该任务？')) return;
   try {
     const r = await LovePage.api('/api/reward-task/claim', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },

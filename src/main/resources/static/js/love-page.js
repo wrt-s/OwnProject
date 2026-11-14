@@ -438,11 +438,358 @@
       return String(s == null ? '' : s)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;')
         .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    }
+    },
+
+_dialogState: null,
+
+    _ensureDialogDom: function () {
+      let mask = document.getElementById('loveDialogMask');
+      if (mask) return mask;
+      mask = document.createElement('div');
+      mask.id = 'loveDialogMask';
+      mask.className = 'confirm-mask';
+      mask.innerHTML =
+        '<div class="confirm-box" id="loveDialogBox" role="dialog" aria-modal="true" aria-labelledby="loveDialogMsg">' +
+          '<div class="confirm-msg" id="loveDialogMsg"></div>' +
+          '<div class="confirm-sub" id="loveDialogSub"></div>' +
+          '<div class="confirm-prompt" id="loveDialogPromptWrap" hidden>' +
+            '<input id="loveDialogInput" type="text" autocomplete="off">' +
+          '</div>' +
+          '<div class="confirm-actions" id="loveDialogActions">' +
+            '<button type="button" class="cancel-btn" id="loveDialogCancel">取消</button>' +
+            '<button type="button" class="ok-btn" id="loveDialogOk">确定</button>' +
+          '</div>' +
+        '</div>';
+      document.body.appendChild(mask);
+      mask.addEventListener('click', function (e) {
+        if (e.target === mask) LovePage._finishDialog(false);
+      });
+      document.getElementById('loveDialogCancel').addEventListener('click', function () {
+        LovePage._finishDialog(false);
+      });
+      document.getElementById('loveDialogOk').addEventListener('click', function () {
+        LovePage._acceptDialog();
+      });
+      document.getElementById('loveDialogInput').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          LovePage._acceptDialog();
+        }
+      });
+      return mask;
+    },
+
+    _acceptDialog: function () {
+      const st = this._dialogState;
+      if (!st || !st.open) return;
+      if (st.type === 'prompt') {
+        const el = document.getElementById('loveDialogInput');
+        this._finishDialog(el ? el.value : '');
+      } else {
+        this._finishDialog(true);
+      }
+    },
+
+    _finishDialog: function (result, flags) {
+      flags = flags || {};
+      const st = this._dialogState;
+      if (!st || !st.open || st.closing) return;
+      st.closing = true;
+      if (st.type === 'prompt' && result === false) result = null;
+      const mask = document.getElementById('loveDialogMask');
+      if (mask) mask.classList.remove('show');
+      if (st.onKey) window.removeEventListener('keydown', st.onKey);
+      if (st.onPop) window.removeEventListener('popstate', st.onPop);
+      const resolve = st.resolve;
+      const pushed = st.pushed && !flags.fromPop;
+      st.open = false;
+      st.resolve = null;
+      st.pushed = false;
+      const done = function () {
+        if (typeof resolve === 'function') resolve(result);
+      };
+      if (pushed) {
+        let finished = false;
+        const finishOnce = function () {
+          if (finished) return;
+          finished = true;
+          window.removeEventListener('popstate', onPopAfter);
+          done();
+        };
+        const onPopAfter = function () { finishOnce(); };
+        window.addEventListener('popstate', onPopAfter);
+        try { history.back(); } catch (e) { finishOnce(); return; }
+        setTimeout(finishOnce, 280);
+      } else {
+        done();
+      }
+    },
+
+    dialog: function (opts) {
+      const self = this;
+      opts = opts || {};
+      if (this._dialogState && this._dialogState.open) {
+        this._finishDialog(false, { fromPop: true });
+      }
+      return new Promise(function (resolve) {
+        const mask = self._ensureDialogDom();
+        const type = opts.type || 'confirm';
+        const msgEl = document.getElementById('loveDialogMsg');
+        const subEl = document.getElementById('loveDialogSub');
+        const wrap = document.getElementById('loveDialogPromptWrap');
+        const input = document.getElementById('loveDialogInput');
+        const cancelBtn = document.getElementById('loveDialogCancel');
+        const okBtn = document.getElementById('loveDialogOk');
+        const actions = document.getElementById('loveDialogActions');
+        const box = document.getElementById('loveDialogBox');
+
+        msgEl.textContent = opts.message != null ? String(opts.message) : '';
+        const sub = opts.sub != null ? String(opts.sub) : '';
+        subEl.textContent = sub;
+        subEl.hidden = !sub;
+
+        const isPrompt = type === 'prompt';
+        const isAlert = type === 'alert';
+        wrap.hidden = !isPrompt;
+        if (isPrompt) {
+          input.value = opts.defaultValue != null ? String(opts.defaultValue) : '';
+          if (opts.placeholder) input.setAttribute('placeholder', opts.placeholder);
+          else input.removeAttribute('placeholder');
+        }
+        cancelBtn.textContent = opts.cancelText || '取消';
+        okBtn.textContent = opts.okText || '确定';
+        cancelBtn.hidden = !!isAlert;
+        actions.classList.toggle('single', !!isAlert);
+        okBtn.classList.toggle('danger', !!opts.danger);
+        box.setAttribute('aria-labelledby', 'loveDialogMsg');
+
+        const st = {
+          open: true,
+          closing: false,
+          type: type,
+          resolve: resolve,
+          pushed: false,
+          onKey: null,
+          onPop: null
+        };
+        self._dialogState = st;
+        st.onKey = function (e) {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            self._finishDialog(false);
+          }
+        };
+        st.onPop = function () {
+          self._finishDialog(false, { fromPop: true });
+        };
+        window.addEventListener('keydown', st.onKey);
+        try {
+          history.pushState({ loveDialog: 1 }, '');
+          st.pushed = true;
+          window.addEventListener('popstate', st.onPop);
+        } catch (e) {}
+        mask.classList.add('show');
+        setTimeout(function () {
+          try {
+            if (isPrompt) input.focus();
+            else okBtn.focus();
+          } catch (e) {}
+        }, 30);
+      });
+    },
+
+    alert: function (msg, opts) {
+      return this.dialog(Object.assign({ type: 'alert', message: msg, okText: '确定' }, opts || {}));
+    },
+
+    confirm: function (msg, opts) {
+      return this.dialog(Object.assign({ type: 'confirm', message: msg, okText: '确定', cancelText: '取消' }, opts || {}));
+    },
+
+    prompt: function (msg, opts) {
+      return this.dialog(Object.assign({ type: 'prompt', message: msg, okText: '确定', cancelText: '取消' }, opts || {}));
+    },
+
+    CART_LS_KEY: 'love_cart',
+
+    readCart: function () {
+      try {
+        const saved = JSON.parse(localStorage.getItem(this.CART_LS_KEY) || '[]');
+        return (Array.isArray(saved) ? saved : []).map(function (it) {
+          if (!it || typeof it !== 'object') return null;
+          const dishId = Number(it.dishId != null ? it.dishId : it.id);
+          if (!Number.isFinite(dishId) || dishId <= 0) return null;
+          const qty = Math.max(1, Math.min(99, Number(it.quantity != null ? it.quantity : it.qty) || 1));
+          const priceNum = Number(it.price);
+          const recRaw = it.blindBoxRecordId != null ? Number(it.blindBoxRecordId) : 0;
+          const recId = Number.isFinite(recRaw) && recRaw > 0 ? recRaw : null;
+          const row = {
+            dishId: dishId,
+            dishName: String(it.dishName || it.name || ('#' + dishId)),
+            price: Number.isFinite(priceNum) ? priceNum : (it.price != null ? it.price : 0),
+            priceType: it.priceType || '爱心币',
+            quantity: qty,
+            remark: it.remark || ''
+          };
+          if (recId) {
+            row.blindBoxRecordId = recId;
+            if (it.originalPrice != null) row.originalPrice = Number(it.originalPrice);
+            if (it.discountPrice != null) row.discountPrice = Number(it.discountPrice);
+            if (it.expiresAt) row.expiresAt = it.expiresAt;
+            if (row.discountPrice != null && Number.isFinite(row.discountPrice)) row.price = row.discountPrice;
+          }
+          return row;
+        }).filter(Boolean);
+      } catch (e) { return []; }
+    },
+
+    writeCart: function (items) {
+      const cart = Array.isArray(items) ? items : [];
+      try {
+        localStorage.setItem(this.CART_LS_KEY, JSON.stringify(cart));
+        localStorage.setItem('love_cart_updated_at', String(Date.now()));
+      } catch (e) {}
+      try {
+        fetch('/api/cart/sync', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: cart })
+        }).catch(function () {});
+      } catch (e2) {}
+      return cart;
+    },
+
+    /** Merge regular (non-promo) lines into the cart. Never copy 盲盒 8 折 fields. */
+    mergeRegularCartItems: function (existing, added) {
+      const cart = (existing || []).slice();
+      (added || []).forEach(function (raw) {
+        const dishId = Number(raw && (raw.dishId != null ? raw.dishId : raw.id));
+        if (!Number.isFinite(dishId) || dishId <= 0) return;
+        const qty = Math.max(1, Math.min(99, Number(raw.quantity != null ? raw.quantity : raw.qty) || 1));
+        const priceNum = Number(raw.price);
+        const row = {
+          dishId: dishId,
+          dishName: String(raw.dishName || raw.name || ('#' + dishId)),
+          price: Number.isFinite(priceNum) ? priceNum : 0,
+          priceType: raw.priceType || '爱心币',
+          quantity: qty,
+          remark: raw.remark || ''
+        };
+        const exist = cart.find(function (it) { return Number(it.dishId) === dishId && !it.blindBoxRecordId; });
+        if (exist) {
+          exist.quantity = Math.min(99, (Number(exist.quantity) || 1) + qty);
+          exist.dishName = row.dishName;
+          exist.price = row.price;
+          exist.priceType = row.priceType;
+          if (row.remark && !exist.remark) exist.remark = row.remark;
+        } else {
+          cart.push(row);
+        }
+      });
+      return cart;
+    },
+
+    /**
+     * 再来一单：服务端按现价校验后写入购物车，不自动提交。
+     * @returns {Promise<object>} API result
+     */
+    reorderOrder: async function (orderId, opts) {
+      opts = opts || {};
+      const r = await this.api('/api/order/reorder/' + orderId, { method: 'POST' });
+      if (!r || r.code !== 200) {
+        this.toast((r && r.message) || '再来一单失败');
+        return r;
+      }
+      const added = (r.data && (r.data.added || r.data.items)) || [];
+      const skipped = (r.data && r.data.skipped) || [];
+      if (added.length) {
+        this.writeCart(this.mergeRegularCartItems(this.readCart(), added));
+      }
+      const addedText = added.map(function (i) {
+        return (i.dishName || i.name || '菜品') + ' ×' + (i.quantity || 1);
+      }).join('、');
+      const skippedText = skipped.map(function (s) {
+        return (s.dishName || s.name || '菜品') + '（' + (s.reason || '无法加入') + '）';
+      }).join('\n');
+      if (!added.length) {
+        await this.alert('没有可加入的菜品', { sub: skippedText || '订单里没有可点的菜' });
+        return r;
+      }
+      let sub = addedText + '\n按现价加入，未沿用历史价格和盲盒折扣。';
+      if (skippedText) sub += '\n\n以下未能加入：\n' + skippedText;
+      const go = await this.confirm('已加入购物车', {
+        sub: sub,
+        okText: '去购物车',
+        cancelText: '先留在这'
+      });
+      if (go) {
+        if (typeof opts.onGoCart === 'function') opts.onGoCart();
+        else location.href = '/?openCart=1';
+      }
+      return r;
+    },
+
+    prefersReducedMotion: function () {
+      try {
+        return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      } catch (e) { return false; }
+    },
+
+    burstFx: function (originEl, symbols) {
+      if (this.prefersReducedMotion()) return;
+      const bits = symbols && symbols.length ? symbols : ['✨', '💕', '✦'];
+      const layer = document.createElement('div');
+      layer.className = 'fx-burst';
+      layer.setAttribute('aria-hidden', 'true');
+      let x = window.innerWidth / 2, y = window.innerHeight / 3;
+      if (originEl && originEl.getBoundingClientRect) {
+        const r = originEl.getBoundingClientRect();
+        x = r.left + r.width / 2;
+        y = r.top + r.height / 2;
+      }
+      const n = Math.min(10, bits.length * 4);
+      for (let i = 0; i < n; i++) {
+        const el = document.createElement('span');
+        el.className = 'fx-burst-bit';
+        el.textContent = bits[i % bits.length];
+        const ang = (-100 + (i - n / 2) * 18) * Math.PI / 180;
+        const dist = 56 + Math.random() * 36;
+        el.style.left = x + 'px';
+        el.style.top = y + 'px';
+        el.style.setProperty('--dx', Math.cos(ang) * dist + 'px');
+        el.style.setProperty('--dy', Math.sin(ang) * dist + 'px');
+        layer.appendChild(el);
+      }
+      document.body.appendChild(layer);
+      setTimeout(function () { if (layer.parentNode) layer.remove(); }, 800);
+    },
+
+    orderProgressHtml: function (status) {
+      const alias = { confirmed: 'pending', received: 'pending', preparing: 'cooking', delivered: 'ready' };
+      const raw = String(status || '').trim().toLowerCase();
+      const ns = alias[raw] || raw;
+      if (ns === 'cancelled' || ns === 'canceled') {
+        return '<div class="order-progress is-cancelled"><span class="op-cancelled">已取消</span></div>';
+      }
+      const steps = ['待接单', '制作中', '待取餐', '完成'];
+      const idxMap = { pending: 0, cooking: 1, ready: 2, completed: 3 };
+      const current = Object.prototype.hasOwnProperty.call(idxMap, ns) ? idxMap[ns] : -1;
+      const items = steps.map(function (label, i) {
+        let cls = '';
+        if (current >= 0 && i < current) cls = 'done';
+        else if (current >= 0 && i === current) cls = (ns === 'completed' ? 'done current' : 'current');
+        return '<li class="' + cls + '"><span class="op-dot"></span><span class="op-lab">' + label + '</span></li>';
+      }).join('');
+      return '<ol class="order-progress" aria-label="订单进度">' + items + '</ol>';
+    },
   };
 
   global.LovePage = LovePage;
   // aliases used by older page scripts
   global.showNotification = function (msg) { LovePage.toast(msg); };
   global.toast = function (msg, ms) { LovePage.toast(msg, ms); };
+  global.loveAlert = function (msg, opts) { return LovePage.alert(msg, opts); };
+  global.loveConfirm = function (msg, opts) { return LovePage.confirm(msg, opts); };
+  global.lovePrompt = function (msg, opts) { return LovePage.prompt(msg, opts); };
 })(window);

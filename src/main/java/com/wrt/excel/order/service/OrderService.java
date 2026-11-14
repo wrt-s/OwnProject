@@ -3,6 +3,7 @@ package com.wrt.excel.order.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.wrt.excel.order.dto.CartItemDTO;
 import com.wrt.excel.order.dto.OrderRequestDTO;
+import com.wrt.excel.order.entity.BlindBoxRecord;
 import com.wrt.excel.order.entity.Dish;
 import com.wrt.excel.order.entity.Order;
 import com.wrt.excel.order.entity.OrderItem;
@@ -20,6 +21,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -52,6 +55,9 @@ public class OrderService {
 
     @Autowired
     private AppNotifyService appNotifyService;
+
+    @Autowired
+    private BlindBoxService blindBoxService;
     
     /**
      * 创建订单
@@ -122,6 +128,11 @@ public class OrderService {
         // 按币种分别累计；仅爱心币走余额扣款，禁止把抱抱/亲亲当爱心币累加扣减
         java.util.Map<String, Integer> totalsByType = new java.util.LinkedHashMap<>();
         java.util.List<Dish> validatedDishes = new java.util.ArrayList<>();
+        java.util.List<Integer> lineUnitPrices = new java.util.ArrayList<>();
+        java.util.List<Integer> lineQuantities = new java.util.ArrayList<>();
+        java.util.List<String> lineRemarks = new java.util.ArrayList<>();
+        java.util.List<Long> redeemRecordIds = new java.util.ArrayList<>();
+        Set<Long> usedBlindBoxInOrder = new HashSet<>();
 
         for (CartItemDTO item : request.getItems()) {
             if (item.getDishId() == null) {
@@ -142,8 +153,47 @@ public class OrderService {
                 throw new IllegalArgumentException("菜品价格无效: " + dish.getName());
             }
             String pt = normalizePriceType(dish.getPriceType());
-            totalsByType.merge(pt, unit * item.getQuantity(), Integer::sum);
-            validatedDishes.add(dish);
+            String itemRemark = item.getRemark() == null ? "" : item.getRemark();
+            int qty = item.getQuantity();
+            BlindBoxRecord promo = null;
+            Long recordId = item.getBlindBoxRecordId();
+            if (recordId != null && !usedBlindBoxInOrder.contains(recordId)) {
+                promo = blindBoxService.findValidDiscount(request.getUserId(), dish.getId(), recordId);
+            }
+            if (promo != null) {
+                int discountUnit = promo.getDiscountPrice() != null
+                        ? promo.getDiscountPrice()
+                        : BlindBoxService.calcDiscountPrice(unit);
+                int orig = promo.getOriginalPrice() != null ? promo.getOriginalPrice() : unit;
+                // 只对 1 份打折，其余按当前菜品原价
+                totalsByType.merge(pt, discountUnit + unit * (qty - 1), Integer::sum);
+                String promoRemark = itemRemark;
+                if (!promoRemark.contains("[盲盒8折")) {
+                    promoRemark = (promoRemark.isBlank() ? "" : promoRemark + " ")
+                            + "[盲盒8折:" + orig + "→" + discountUnit + "]";
+                }
+                // 先落优惠那 1 份
+                validatedDishes.add(dish);
+                lineUnitPrices.add(discountUnit);
+                lineQuantities.add(1);
+                lineRemarks.add(promoRemark);
+                redeemRecordIds.add(promo.getId());
+                usedBlindBoxInOrder.add(promo.getId());
+                if (qty > 1) {
+                    validatedDishes.add(dish);
+                    lineUnitPrices.add(unit);
+                    lineQuantities.add(qty - 1);
+                    lineRemarks.add(itemRemark);
+                    redeemRecordIds.add(null);
+                }
+            } else {
+                totalsByType.merge(pt, unit * qty, Integer::sum);
+                validatedDishes.add(dish);
+                lineUnitPrices.add(unit);
+                lineQuantities.add(qty);
+                lineRemarks.add(itemRemark);
+                redeemRecordIds.add(null);
+            }
         }
 
         int loveTotal = totalsByType.getOrDefault("爱心币", 0);
@@ -186,17 +236,16 @@ public class OrderService {
             log.info("订单 {} 无爱心币项，跳过扣币（软币种合计 {}）", orderNo, softTotal);
         }
 
-        for (int i = 0; i < request.getItems().size(); i++) {
-            CartItemDTO item = request.getItems().get(i);
+        for (int i = 0; i < validatedDishes.size(); i++) {
             Dish dish = validatedDishes.get(i);
 
             OrderItem orderItem = new OrderItem();
             orderItem.setOrderId(order.getId());
             orderItem.setDishId(dish.getId());
             orderItem.setDishName(dish.getName());
-            orderItem.setQuantity(item.getQuantity());
-            orderItem.setPrice(dish.getPrice());
-            String itemRemark = item.getRemark() == null ? "" : item.getRemark();
+            orderItem.setQuantity(lineQuantities.get(i));
+            orderItem.setPrice(lineUnitPrices.get(i));
+            String itemRemark = lineRemarks.get(i) == null ? "" : lineRemarks.get(i);
             String pt = normalizePriceType(dish.getPriceType());
             if (!itemRemark.contains("[币种:")) {
                 itemRemark = (itemRemark.isBlank() ? "" : itemRemark + " ") + "[币种:" + pt + "]";
@@ -205,6 +254,12 @@ public class OrderService {
             orderItem.setCreatedAt(LocalDateTime.now());
 
             orderItemMapper.insert(orderItem);
+        }
+
+        for (Long recordId : redeemRecordIds) {
+            if (recordId != null) {
+                blindBoxService.redeem(recordId, order.getId());
+            }
         }
 
         log.info("订单创建成功，订单号: {}", orderNo);
@@ -341,6 +396,73 @@ public class OrderService {
         LambdaQueryWrapper<OrderItem> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(OrderItem::getOrderId, orderId);
         return orderItemMapper.selectList(wrapper);
+    }
+
+    /**
+     * 再来一单：按现价组装可加入购物车的菜品，跳过已删除/已下架。
+     * 不带回盲盒折扣（优惠一次有效），也不使用历史订单里的旧价。
+     */
+    public Map<String, Object> buildReorderCartItems(Long orderId) {
+        List<OrderItem> items = getOrderItems(orderId);
+        List<Map<String, Object>> skipped = new ArrayList<>();
+        Map<Long, Map<String, Object>> merged = new LinkedHashMap<>();
+        if (items != null) {
+            for (OrderItem it : items) {
+                String fallbackName = (it.getDishName() != null && !it.getDishName().isBlank())
+                        ? it.getDishName().trim() : "菜品";
+                int qty = it.getQuantity() == null ? 1 : Math.max(1, Math.min(99, it.getQuantity()));
+                if (it.getDishId() == null) {
+                    skipped.add(reorderSkip(fallbackName, "已删除"));
+                    continue;
+                }
+                Dish dish = dishMapper.selectById(it.getDishId());
+                if (dish == null) {
+                    skipped.add(reorderSkip(fallbackName, "已删除"));
+                    continue;
+                }
+                String name = (dish.getName() != null && !dish.getName().isBlank())
+                        ? dish.getName().trim() : fallbackName;
+                if (dish.getIsSoldOut() != null && dish.getIsSoldOut() != 0) {
+                    skipped.add(reorderSkip(name, "已下架"));
+                    continue;
+                }
+                Map<String, Object> row = merged.get(dish.getId());
+                String remark = stripItemCurrencyTag(it.getRemark());
+                if (row == null) {
+                    row = new LinkedHashMap<>();
+                    row.put("dishId", dish.getId());
+                    row.put("dishName", name);
+                    row.put("price", dish.getPrice() == null ? 0 : dish.getPrice());
+                    row.put("priceType", normalizePriceType(dish.getPriceType()));
+                    row.put("quantity", qty);
+                    row.put("remark", remark);
+                    merged.put(dish.getId(), row);
+                } else {
+                    int q = ((Number) row.get("quantity")).intValue() + qty;
+                    row.put("quantity", Math.min(99, q));
+                    if ((row.get("remark") == null || String.valueOf(row.get("remark")).isBlank())
+                            && !remark.isEmpty()) {
+                        row.put("remark", remark);
+                    }
+                }
+            }
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("added", new ArrayList<>(merged.values()));
+        data.put("skipped", skipped);
+        return data;
+    }
+
+    private static Map<String, Object> reorderSkip(String name, String reason) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("dishName", name);
+        row.put("reason", reason);
+        return row;
+    }
+
+    private static String stripItemCurrencyTag(String remark) {
+        if (remark == null || remark.isBlank()) return "";
+        return remark.replaceAll("\\s*\\[币种:[^\\]]+\\]", "").trim();
     }
     
     /**

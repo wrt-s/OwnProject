@@ -216,6 +216,42 @@ public class OrderController {
         return result;
     }
     
+    /**
+     * 再来一单：仅能对自己的订单，按现价生成购物车行（不复制盲盒折扣、不自动下单）。
+     * 已删除/已下架的菜会跳过并在 data.skipped 中说明原因。可加入的同时写入 session 购物车。
+     */
+    @PostMapping("/reorder/{orderId}")
+    public Map<String, Object> reorderOrder(@PathVariable Long orderId, HttpSession session) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            Long sid = AuthService.requireSessionUserId(session);
+            Order order = orderService.getOrderById(orderId);
+            if (order == null) {
+                result.put("code", 404);
+                result.put("message", "订单不存在");
+                return result;
+            }
+            if (!sid.equals(order.getUserId())) {
+                result.put("code", 403);
+                result.put("message", "只能再下自己的订单");
+                return result;
+            }
+            Map<String, Object> data = orderService.buildReorderCartItems(orderId);
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> added = (List<Map<String, Object>>) data.get("added");
+            if (added != null && !added.isEmpty()) {
+                CartController.mergeAdded(session, added);
+            }
+            result.put("code", 200);
+            result.put("message", "ok");
+            result.put("data", data);
+        } catch (Exception e) {
+            log.error("再来一单失败", e);
+            ApiErrors.fill(result, e);
+        }
+        return result;
+    }
+
     @GetMapping("/dashboard/trend")
     public Map<String, Object> getOrderTrend(@RequestParam(defaultValue = "daily") String type) {
         Map<String, Object> result = new HashMap<>();

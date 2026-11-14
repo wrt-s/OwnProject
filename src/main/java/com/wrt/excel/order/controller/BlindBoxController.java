@@ -45,10 +45,15 @@ public class BlindBoxController {
             BlindBoxRecord record = (BlindBoxRecord) drawn.get("record");
 
             result.put("code", 200);
-            result.put("message", "盲盒抽取成功！");
+            result.put("message", "盲盒抽取成功！抽中享 8 折");
             result.put("data", dish);
             result.put("cost", cost);
             result.put("recordId", record.getId());
+            result.put("record", record);
+            result.put("originalPrice", record.getOriginalPrice());
+            result.put("discountPrice", record.getDiscountPrice());
+            result.put("priceType", record.getPriceType());
+            result.put("expiresAt", record.getExpiresAt());
         } catch (IllegalArgumentException e) {
             log.warn("盲盒抽取业务失败: {}", e.getMessage());
             result.put("code", 400);

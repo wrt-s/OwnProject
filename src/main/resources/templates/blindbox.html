@@ -4,8 +4,38 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#FCE8EE">
-<title>惊喜盲盒 · Love</title>
-<link rel="stylesheet" href="/css/love.css">
+<title>惊喜盲盒 · 布布大厨</title>
+<link rel="stylesheet" href="/css/love.css?v=bubu-ui1">
+<style>
+.bb-stage{height:120px;display:flex;align-items:center;justify-content:center;margin:8px 0 4px;position:relative;}
+.bb-box{position:relative;width:88px;height:88px;}
+.bb-body{width:88px;height:64px;margin-top:24px;border-radius:8px 8px 12px 12px;
+  background:linear-gradient(180deg,#F8B4C4,#E85A7A);box-shadow:0 8px 18px rgba(232,90,122,.28);}
+.bb-body::after{content:"";position:absolute;left:50%;top:24px;width:12px;height:64px;margin-left:-6px;background:rgba(255,255,255,.35);}
+.bb-lid{position:absolute;left:0;top:10px;width:88px;height:22px;border-radius:8px 8px 2px 2px;
+  background:linear-gradient(180deg,#FFD0DC,#E85A7A);transform-origin:8% 80%;z-index:2;
+  box-shadow:0 2px 0 rgba(0,0,0,.06);}
+.bb-bow{position:absolute;left:50%;top:0;transform:translateX(-50%);font-size:28px;z-index:3;line-height:1;}
+.bb-glow{position:absolute;inset:10px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,200,.65),transparent 70%);
+  opacity:0;pointer-events:none;}
+.bb-box.shake{animation:bbShake .5s ease-in-out;}
+.bb-box.open .bb-lid{animation:bbLid .6s ease forwards;}
+.bb-box.open .bb-glow{animation:bbGlow .8s ease forwards;}
+.bb-box.open .bb-bow{opacity:0;transition:opacity .2s;}
+@keyframes bbShake{
+  0%,100%{transform:rotate(0)}
+  20%{transform:rotate(-10deg) translateY(-2px)}
+  40%{transform:rotate(10deg)}
+  60%{transform:rotate(-8deg) translateY(-1px)}
+  80%{transform:rotate(6deg)}
+}
+@keyframes bbLid{to{transform:rotate(-42deg) translate(-6px,-18px);opacity:.95}}
+@keyframes bbGlow{0%{opacity:0;transform:scale(.6)}40%{opacity:1;transform:scale(1.2)}100%{opacity:0;transform:scale(1.5)}}
+@media (prefers-reduced-motion: reduce){
+  .bb-box.shake,.bb-box.open .bb-lid,.bb-box.open .bb-glow{animation:none;}
+  .bb-box.open .bb-lid{transform:rotate(-42deg) translate(-6px,-18px);}
+}
+</style>
 </head>
 <body>
 <div class="app subpage">
@@ -14,11 +44,18 @@
     <div class="sub-title">惊喜盲盒</div>
   </header>
   <main class="sub-body">
-    <div class="lp-hero"><div class="emoji">🎁</div><div class="desc">开盲盒 · 随机掉落一道菜（默认 30 爱心币）</div></div>
+    <div class="lp-hero"><div class="emoji">🎁</div><div class="desc">开盲盒随机掉落一道菜，抽中后 24 小时内下单享 8 折（仅该道菜 1 份，仅本人一次有效）</div></div>
     <div class="lp-card" style="text-align:center">
-      <div id="boxVisual" style="font-size:72px;line-height:1;margin:12px 0;transition:transform .4s">📦</div>
-      <div id="boxHint" style="color:var(--muted);font-size:13px;margin-bottom:14px">消耗爱心币开启一次</div>
-      <div class="lp-field" style="text-align:left;color:var(--muted);font-size:13px">固定消耗 <b>30</b> 爱心币（服务端计价，不可改）</div>
+      <div class="bb-stage" id="boxVisual">
+        <div class="bb-box" id="bbBox">
+          <div class="bb-bow">🎀</div>
+          <div class="bb-lid"></div>
+          <div class="bb-body"></div>
+          <div class="bb-glow"></div>
+        </div>
+      </div>
+      <div id="boxHint" style="color:var(--muted);font-size:13px;margin-bottom:14px">消耗爱心币开启一次，抽中有 8 折优惠</div>
+      <div class="lp-field" style="text-align:left;color:var(--muted);font-size:13px">固定消耗 <b>30</b> 爱心币（服务端计价，不可改）。爱心币 / 亲亲 / 抱抱都按各自数量打 8 折，不跨类型折算。</div>
       <button class="lp-btn block" id="openBtn" type="button" onclick="openBlindBox()">开启盲盒</button>
     </div>
     <div class="lp-card">
@@ -33,18 +70,19 @@
     <div style="text-align:center;padding:8px 0">
       <div id="bbIcon" style="font-size:48px">🍜</div>
       <div id="bbTitle" style="font-weight:800;font-size:18px;margin:8px 0"></div>
-      <div id="bbMsg" style="color:var(--muted);font-size:13px"></div>
+      <div id="bbMsg" style="color:var(--muted);font-size:13px;white-space:pre-line"></div>
     </div>
-    <button class="lp-btn block" type="button" onclick="addDrawnToCart()">加入购物车</button>
+    <button class="lp-btn block" type="button" onclick="addDrawnToCart()">加入购物车（8折）</button>
     <button class="lp-btn block ghost" type="button" style="margin-top:8px" onclick="dislikeDrawn()">不喜欢这道</button>
     <button class="lp-btn block ghost" type="button" style="margin-top:8px" onclick="closeBb()">收下</button>
   </div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/js/love-page.js"></script>
+<script src="/js/love-page.js?v=bubu-ui1"></script>
 <script>
 let userId = null;
 let lastDish = null;
+let lastPromo = null;
 let localHistory = [];
 (async function () {
   const u = await LovePage.ready({ chefOnly: false });
@@ -53,8 +91,24 @@ let localHistory = [];
   await loadHistory();
 })();
 
+function fmtTime(t){
+  if (!t) return '';
+  return String(t).slice(0,19).replace('T',' ');
+}
+function priceText(v, type){
+  if (v == null || v === '') return '-';
+  return v + ' ' + (type || '爱心币');
+}
+function promoStatus(h){
+  if (!h) return '';
+  if (h.usedOrderId) return '已使用';
+  if (!h.expiresAt || !h.discountPrice && h.discountPrice !== 0) return '无优惠';
+  const exp = new Date(String(h.expiresAt).replace(' ','T'));
+  if (!isNaN(exp.getTime()) && exp.getTime() < Date.now()) return '已过期';
+  return '有效至 ' + fmtTime(h.expiresAt);
+}
+
 async function loadHistory(){
-  const box = document.getElementById('historyList');
   try {
     const r = await LovePage.api('/api/blindbox/history?limit=20');
     localHistory = (r.code===200 && Array.isArray(r.data)) ? r.data : [];
@@ -70,19 +124,35 @@ function renderHistory(){
   }
   box.innerHTML = localHistory.slice(0,20).map(h => {
     const name = h.dishName || h.name || '';
-    const time = (h.createdAt || h.time || '').toString().slice(0,19).replace('T',' ');
-    const price = h.dishPrice ?? h.price ?? '-';
+    const time = fmtTime(h.createdAt || h.time || '');
+    const type = h.priceType || '爱心币';
+    const orig = h.originalPrice ?? h.dishPrice ?? h.price;
+    const disc = h.discountPrice;
+    let priceLine;
+    if (disc != null && orig != null) {
+      priceLine = '原价 ' + priceText(orig, type) + ' → 8折 ' + priceText(disc, type);
+    } else {
+      priceLine = '💖 ' + (orig ?? '-');
+    }
     const cost = h.costCoins ?? h.cost ?? '-';
-    return `<div class="lp-item"><div class="row"><span class="title">${LovePage.escapeHtml(name)}</span><span class="meta">${LovePage.escapeHtml(time)}</span></div><div class="meta">💖 ${price} · 花费 ${cost}</div></div>`;
+    return `<div class="lp-item"><div class="row"><span class="title">${LovePage.escapeHtml(name)}</span><span class="meta">${LovePage.escapeHtml(time)}</span></div><div class="meta">${LovePage.escapeHtml(priceLine)} · 花费 ${cost}</div><div class="meta">${LovePage.escapeHtml(promoStatus(h))}</div></div>`;
   }).join('');
 }
 
+function prefersMotionOff(){
+  return window.LovePage && typeof LovePage.prefersReducedMotion === 'function'
+    ? LovePage.prefersReducedMotion()
+    : !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
 async function openBlindBox(){
   const btn = document.getElementById('openBtn');
   const cost = 30;
   btn.disabled = true; btn.textContent = '开启中…';
-  const vis = document.getElementById('boxVisual');
-  vis.style.transform = 'rotate(-12deg) scale(1.08)';
+  const box = document.getElementById('bbBox');
+  box.classList.remove('open','shake');
+  void box.offsetWidth;
+  if (!prefersMotionOff()) box.classList.add('shake');
   try {
     const r = await LovePage.api('/api/blindbox/draw', {
       method: 'POST',
@@ -91,33 +161,81 @@ async function openBlindBox(){
     });
     if (r.code === 200 && r.data) {
       lastDish = r.data;
-      vis.textContent = '🎉';
+      lastPromo = {
+        recordId: r.recordId || (r.record && r.record.id),
+        originalPrice: r.originalPrice ?? (r.record && r.record.originalPrice) ?? lastDish.price,
+        discountPrice: r.discountPrice ?? (r.record && r.record.discountPrice),
+        priceType: r.priceType || (r.record && r.record.priceType) || lastDish.priceType || '爱心币',
+        expiresAt: r.expiresAt || (r.record && r.record.expiresAt)
+      };
+      box.classList.remove('shake');
+      box.classList.add('open');
+      if (window.LovePage && LovePage.burstFx) LovePage.burstFx(box, ['✨','🎁','💖']);
+      await sleep(prefersMotionOff() ? 0 : 700);
       document.getElementById('bbIcon').textContent = '🍜';
       document.getElementById('bbTitle').textContent = lastDish.name || '抽中菜品';
-      document.getElementById('bbMsg').textContent = (lastDish.description || '') + ' · 💖 ' + (lastDish.price ?? '') + '（花费 ' + (r.cost||cost) + '）';
+      const type = lastPromo.priceType;
+      const msg = (lastDish.description || '')
+        + '\n原价 ' + priceText(lastPromo.originalPrice, type)
+        + ' → 8折 ' + priceText(lastPromo.discountPrice, type)
+        + '\n有效期至 ' + fmtTime(lastPromo.expiresAt)
+        + '（花费 ' + (r.cost||cost) + ' 爱心币）';
+      document.getElementById('bbMsg').textContent = msg;
       document.getElementById('bbModal').classList.add('show');
       await loadHistory();
     } else {
+      box.classList.remove('shake','open');
       LovePage.toast(r.message || '开启失败');
     }
   } catch (e) {
+    box.classList.remove('shake','open');
     LovePage.toast('网络错误');
   } finally {
     btn.disabled = false; btn.textContent = '开启盲盒';
-    setTimeout(() => { vis.style.transform = ''; vis.textContent = '📦'; }, 800);
+    setTimeout(function(){ box.classList.remove('shake','open'); }, 1600);
   }
 }
 function closeBb(){ document.getElementById('bbModal').classList.remove('show'); }
 function addDrawnToCart(){
   if (!lastDish) return;
+  if (!lastPromo || !lastPromo.recordId) {
+    LovePage.toast('没有可用的优惠记录');
+    return;
+  }
   let cart = [];
   try { cart = JSON.parse(localStorage.getItem('love_cart') || '[]'); } catch(e) {}
-  const dishId = lastDish.id;
-  const found = cart.find(c => c.dishId === dishId);
-  if (found) found.quantity = (found.quantity||1)+1;
-  else cart.push({ dishId, name: lastDish.name, price: lastDish.price||0, priceType: lastDish.priceType||'爱心币', quantity: 1 });
+  if (!Array.isArray(cart)) cart = [];
+  const recordId = Number(lastPromo.recordId);
+  if (cart.some(c => Number(c.blindBoxRecordId) === recordId)) {
+    LovePage.toast('这张 8 折优惠已经在购物车里了');
+    closeBb();
+    return;
+  }
+  const type = lastPromo.priceType || lastDish.priceType || '爱心币';
+  cart.push({
+    dishId: lastDish.id,
+    dishName: lastDish.name,
+    name: lastDish.name,
+    price: lastPromo.discountPrice,
+    priceType: type,
+    quantity: 1,
+    remark: '盲盒八折',
+    blindBoxRecordId: recordId,
+    originalPrice: lastPromo.originalPrice,
+    discountPrice: lastPromo.discountPrice,
+    expiresAt: lastPromo.expiresAt
+  });
   localStorage.setItem('love_cart', JSON.stringify(cart));
-  LovePage.toast('已加入购物车');
+  try { localStorage.setItem('love_cart_updated_at', String(Date.now())); } catch (e) {}
+  try {
+    fetch('/api/cart/sync', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: cart })
+    }).catch(function(){});
+  } catch (e2) {}
+  LovePage.toast('已加入购物车（8折，仅 1 份）');
   closeBb();
 }
 async function dislikeDrawn(){

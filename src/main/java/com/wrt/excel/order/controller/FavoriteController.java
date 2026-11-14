@@ -67,14 +67,19 @@ public class FavoriteController {
     }
     
     @GetMapping("/list/{userId}")
-    public Map<String, Object> getUserFavorites(@PathVariable Long userId, HttpSession session) {
+    public Map<String, Object> getUserFavorites(@PathVariable Long userId,
+                                                @RequestParam(required = false) String keyword,
+                                                @RequestParam(required = false) Long categoryId,
+                                                @RequestParam(required = false) String priceType,
+                                                HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
             Long familyId = AuthService.requireFamilyId(session);
-            List<Dish> favorites = favoriteService.getUserFavorites(familyId);
+            List<Map<String, Object>> favorites = favoriteService.listFavoriteRows(familyId, keyword, categoryId, priceType);
             if (favorites != null && fileUploadService != null) {
-                for (Dish dish : favorites) {
-                    if (dish != null) {
+                for (Map<String, Object> row : favorites) {
+                    Object dishObj = row.get("dish");
+                    if (dishObj instanceof Dish dish) {
                         dish.setImageUrl(fileUploadService.toReadableUrl(dish.getImageUrl()));
                     }
                 }

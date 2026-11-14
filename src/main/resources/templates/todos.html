@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#FCE8EE">
-<title>家庭待办 · Love</title>
-<link rel="stylesheet" href="/css/love.css">
+<title>家庭待办 · 布布大厨</title>
+<link rel="stylesheet" href="/css/love.css?v=bubu-ui1">
 
 <style>
 
@@ -21,10 +21,22 @@
   <main class="sub-body">
 
 <div class="lp-hero"><div class="emoji">✅</div><div class="desc">一起完成的小事也浪漫</div></div>
+<div class="lp-field" style="margin-bottom:8px">
+  <input id="todoSearch" type="search" placeholder="搜索待办" oninput="if(window._todoSearchT)clearTimeout(window._todoSearchT);window._todoSearchT=setTimeout(loadTodos,250);" onsearch="loadTodos()" onkeydown="if(event.key==='Enter'){event.preventDefault();loadTodos();}">
+</div>
 <div class="lp-chips" id="todoFilters">
   <button class="lp-chip" data-f="all" type="button" onclick="filterByStatus('all')">全部</button>
   <button class="lp-chip active" data-f="pending" type="button" onclick="filterByStatus('pending')">待完成</button>
   <button class="lp-chip" data-f="done" type="button" onclick="filterByStatus('done')">已完成</button>
+</div>
+<div class="lp-field" style="margin-bottom:12px">
+  <select id="todoSort" onchange="loadTodos()" aria-label="排序">
+    <option value="default">默认排序（截止 → 提醒 → 创建）</option>
+    <option value="due">按截止时间</option>
+    <option value="reminder">按提醒时间</option>
+    <option value="created">按创建时间</option>
+    <option value="completed">按完成时间</option>
+  </select>
 </div>
 <div style="margin-bottom:12px"><button class="lp-btn block" type="button" onclick="showAddModal()">＋ 新建待办</button></div>
 <div id="todoList" class="lp-list"><div class="lp-empty"><div class="ico">📝</div><p>加载中…</p></div></div>
@@ -62,7 +74,7 @@
   </main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/js/love-page.js"></script>
+<script src="/js/love-page.js?v=bubu-ui1"></script>
 <script src="/js/love-app-notify.js?v=todo1"></script>
 <script>
 
@@ -85,6 +97,11 @@ function todoStatusLabel(s) {
 }
 function getPriorityText(p) {
   return ({ LOW:'低', MEDIUM:'中', HIGH:'高', low:'低', medium:'中', high:'高' })[p] || '中';
+}
+function formatDateTime(s) {
+  if (!s) return '';
+  const t = String(s).trim().replace('T', ' ');
+  return t.length >= 16 ? t.slice(0, 16) : t;
 }
 function formatRemindTime(t) {
   if (!t) return '09:00';
@@ -114,9 +131,15 @@ function filterByStatus(f) {
 async function loadTodos() {
   const box = document.getElementById('todoList');
   try {
-    const url = currentFilter === 'all'
+    const kw = (document.getElementById('todoSearch')?.value || '').trim();
+    const sort = document.getElementById('todoSort')?.value || 'default';
+    const params = new URLSearchParams();
+    if (kw) params.set('keyword', kw);
+    if (sort) params.set('sort', sort);
+    const qs = params.toString();
+    const url = (currentFilter === 'all'
       ? `/api/todo/list/${userId}`
-      : `/api/todo/list/${userId}/${currentFilter}`;
+      : `/api/todo/list/${userId}/${currentFilter}`) + (qs ? ('?' + qs) : '');
     const r = await LovePage.api(url);
     const list = (r.code === 200 && (r.data?.list || r.data)) || [];
     const arr = Array.isArray(list) ? list : [];
@@ -146,6 +169,7 @@ async function loadTodos() {
             <div class="title">${done?'✓ ':''}${LovePage.escapeHtml(title)}</div>
             <div class="meta">${todoStatusLabel(t.status)} · 优先级 ${pri}${due ? ' · 截止 ' + LovePage.escapeHtml(due) : ''}${t.assignee ? ' · ' + LovePage.escapeHtml(t.assignee) : ''}</div>
             <div class="meta" style="margin-top:2px">🔔 ${LovePage.escapeHtml(remindMeta(t))}</div>
+            ${t.completedAt ? '<div class="meta" style="margin-top:2px">完成时间：' + LovePage.escapeHtml(formatDateTime(t.completedAt)) + '</div>' : ''}
           </div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
@@ -233,7 +257,7 @@ async function remindTodo(id) {
   } catch(e){ LovePage.toast('网络错误'); }
 }
 async function deleteTodo(id) {
-  if (!confirm('确定删除？')) return;
+  if (!await LovePage.confirm('确定删除？', { danger: true })) return;
   try {
     const r = await LovePage.api(`/api/todo/delete/${id}`, { method: 'DELETE' });
     if (r.code === 200) { LovePage.toast('已删除'); loadTodos(); } else LovePage.toast(r.message||'失败');

@@ -87,11 +87,14 @@ public class TodoController {
     }
     
     @GetMapping("/list/{userId}")
-    public Map<String, Object> getUserTodos(@PathVariable Long userId, HttpSession session) {
+    public Map<String, Object> getUserTodos(@PathVariable Long userId,
+                                            @RequestParam(required = false) String keyword,
+                                            @RequestParam(required = false) String sort,
+                                            HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
             Long familyId = AuthService.requireFamilyId(session);
-            List<TodoItem> todos = todoService.getUserTodos(familyId);
+            List<TodoItem> todos = todoService.listTodos(familyId, null, keyword, sort);
             result.put("code", 200);
             result.put("message", "success");
             result.put("data", todos);
@@ -104,12 +107,16 @@ public class TodoController {
     }
     
     @GetMapping("/list/{userId}/{status}")
-    public Map<String, Object> getTodosByStatus(@PathVariable Long userId, @PathVariable String status, HttpSession session) {
+    public Map<String, Object> getTodosByStatus(@PathVariable Long userId,
+                                                @PathVariable String status,
+                                                @RequestParam(required = false) String keyword,
+                                                @RequestParam(required = false) String sort,
+                                                HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
             Long familyId = AuthService.requireFamilyId(session);
             if ("done".equalsIgnoreCase(status)) status = "completed";
-            List<TodoItem> todos = todoService.getTodosByStatus(familyId, status);
+            List<TodoItem> todos = todoService.listTodos(familyId, status, keyword, sort);
             result.put("code", 200);
             result.put("message", "success");
             result.put("data", todos);

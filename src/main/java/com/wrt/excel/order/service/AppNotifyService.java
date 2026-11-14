@@ -34,6 +34,7 @@ public class AppNotifyService {
     public static final String TYPE_CANCEL = "CANCEL";
     public static final String TYPE_ANNIVERSARY = "ANNIVERSARY";
     public static final String TYPE_TODO = "TODO";
+    public static final String TYPE_WISH = "WISH";
 
     @Autowired
     private AppNotificationMapper notificationMapper;
@@ -218,6 +219,23 @@ public class AppNotifyService {
             log.error("App notify todo failed (ignored): {}", e.getMessage());
         }
     }
+
+
+    /**
+     * 许愿菜提醒：不受 APP_SYSTEM_NOTIFY_ENABLED 开关影响。
+     * 写入目标用户的站内通知，供 App 轮询 / LoveNative 弹出。
+     */
+    public void notifyWish(Long targetUserId, String title, String body, String wishId) {
+        try {
+            if (targetUserId == null) return;
+            String t = title == null || title.isBlank() ? "许愿菜" : title;
+            String b = trim(body == null ? "" : body, 200);
+            insertOne(targetUserId, t, b, TYPE_WISH, wishId);
+        } catch (Exception e) {
+            log.error("App notify wish failed (ignored): {}", e.getMessage());
+        }
+    }
+
 
 
     public long unreadCount(Long userId) {

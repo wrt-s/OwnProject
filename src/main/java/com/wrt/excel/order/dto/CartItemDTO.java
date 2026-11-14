@@ -23,4 +23,9 @@ public class CartItemDTO {
      * 备注
      */
     private String remark;
+
+    /**
+     * 盲盒 8 折优惠记录 ID（仅优惠那一份携带；服务端核验后才计价）
+     */
+    private Long blindBoxRecordId;
 }

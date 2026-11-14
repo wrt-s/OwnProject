@@ -27,7 +27,7 @@ function statusLabel(s) {
 }
 
 const TAB_META = {
-  order:  { title: 'Love',   sub: '点一份爱意给 TA' },
+  order:  { title: '布布大厨',   sub: '点一份爱意给 TA' },
   orders: { title: '订单',   sub: '追踪每一份心意' },
   play:   { title: '玩法',   sub: '赚币 · 互动 · 惊喜' },
   mine:   { title: '我的',   sub: '账户与生活入口' }
@@ -51,7 +51,9 @@ function normalizeCartItem(it) {
   if (!Number.isFinite(dishId) || dishId <= 0) return null;
   const qty = Math.max(1, Math.min(99, Number(it.quantity != null ? it.quantity : it.qty) || 1));
   const priceNum = Number(it.price);
-  return {
+  const recRaw = it.blindBoxRecordId != null ? Number(it.blindBoxRecordId) : 0;
+  const recId = Number.isFinite(recRaw) && recRaw > 0 ? recRaw : null;
+  const row = {
     dishId,
     dishName: String(it.dishName || it.name || ('#' + dishId)),
     price: Number.isFinite(priceNum) ? priceNum : (it.price != null ? it.price : 0),
@@ -59,6 +61,24 @@ function normalizeCartItem(it) {
     quantity: qty,
     remark: it.remark || ''
   };
+  if (recId) {
+    row.blindBoxRecordId = recId;
+    if (it.originalPrice != null) row.originalPrice = Number(it.originalPrice);
+    if (it.discountPrice != null) row.discountPrice = Number(it.discountPrice);
+    if (it.expiresAt) row.expiresAt = it.expiresAt;
+    if (row.discountPrice != null && Number.isFinite(row.discountPrice)) {
+      row.price = row.discountPrice;
+    }
+  }
+  return row;
+}
+function cartLineKey(it) {
+  const id = Number(it && it.dishId);
+  const rec = it && it.blindBoxRecordId ? String(it.blindBoxRecordId) : 'reg';
+  return id + ':' + rec;
+}
+function isBlindBoxPromo(it) {
+  return !!(it && it.blindBoxRecordId);
 }
 function readCartRawFromStorage() {
   try {
@@ -107,21 +127,30 @@ function applyServerCartItems(items) {
   if (!Array.isArray(items) || !items.length) return false;
   const mapped = items.map(normalizeCartItem).filter(Boolean);
   if (!mapped.length) return false;
-  // merge by dishId (server wins quantity if higher)
-  const byId = new Map();
-  cart.forEach(it => byId.set(Number(it.dishId), it));
+  // merge by dishId + 盲盒优惠记录，避免把 8 折份和原价份合成一条
+  const byKey = new Map();
+  cart.forEach(it => byKey.set(cartLineKey(it), it));
   mapped.forEach(it => {
-    const id = Number(it.dishId);
-    const prev = byId.get(id);
-    if (!prev) byId.set(id, it);
-    else {
+    const key = cartLineKey(it);
+    const prev = byKey.get(key);
+    if (!prev) byKey.set(key, it);
+    else if (isBlindBoxPromo(it) || isBlindBoxPromo(prev)) {
+      prev.quantity = 1;
+      if (it.dishName) prev.dishName = it.dishName;
+      if (it.price != null) prev.price = it.price;
+      if (it.priceType) prev.priceType = it.priceType;
+      if (it.originalPrice != null) prev.originalPrice = it.originalPrice;
+      if (it.discountPrice != null) prev.discountPrice = it.discountPrice;
+      if (it.expiresAt) prev.expiresAt = it.expiresAt;
+      if (it.blindBoxRecordId) prev.blindBoxRecordId = it.blindBoxRecordId;
+    } else {
       prev.quantity = Math.max(Number(prev.quantity) || 1, Number(it.quantity) || 1);
       if (it.dishName) prev.dishName = it.dishName;
       if (it.price != null) prev.price = it.price;
       if (it.priceType) prev.priceType = it.priceType;
     }
   });
-  cart = Array.from(byId.values());
+  cart = Array.from(byKey.values());
   persistCart();
   return true;
 }
@@ -215,9 +244,20 @@ function applyHomeTabFromQuery() {
   try {
     const qs = new URLSearchParams(location.search || '');
     const tab = qs.get('tab');
+    const openCart = qs.get('openCart') || qs.get('cart');
+    const wantCart = openCart === '1' || openCart === 'true';
     if (tab && document.querySelector('.tab-item[data-tab="' + tab + '"]')) {
       switchTab(tab);
       qs.delete('tab');
+    } else if (wantCart) {
+      switchTab('order');
+    }
+    if (wantCart) {
+      qs.delete('openCart');
+      qs.delete('cart');
+      setTimeout(function () { try { showCart(); } catch (e) {} }, 220);
+    }
+    if (tab || wantCart) {
       const next = qs.toString();
       const url = location.pathname + (next ? ('?' + next) : '') + (location.hash || '');
       try { history.replaceState(null, '', url); } catch (e) {}
@@ -315,6 +355,8 @@ try {
     badge.className = 'role-badge ' + (isChef() ? 'chef' : 'orderer');
     badge.textContent = (isChef() ? '👨‍🍳 ' : '🍜 ') + currentUser.roleLabel;
   }
+  const adminTitle = document.getElementById('mineAdminGroupTitle');
+  if (adminTitle) adminTitle.textContent = isChef() ? '做餐方' : '菜单管理';
   const title = document.getElementById('ordersTitle');
   if (title) title.textContent = isChef() ? '厨房订单' : '我的订单';
   if (isChef()) {
@@ -362,6 +404,7 @@ function switchTab(name) {
   if (name === 'mine') {
     applyRoleUI();
     loadCoin();
+    loadMineExtras();
     if (isChef()) {
       loadPartnerOnline();
       const ubal = document.querySelector('#page-mine .ubal');
@@ -409,7 +452,12 @@ function bindConfirm() {
   });
 }
 
-function askConfirm(msg, sub) {
+function askConfirm(msg, sub, opts) {
+  opts = opts || {};
+  if (sub && opts.sub == null) opts.sub = sub;
+  if (window.LovePage && typeof LovePage.confirm === 'function') {
+    return LovePage.confirm(msg, opts);
+  }
   return new Promise((resolve) => {
     confirmResolver = resolve;
     document.getElementById('confirmMsg').textContent = msg;
@@ -808,11 +856,11 @@ function renderDishes(dishes) {
       ? '<img class="dish-img" src="' + escapeAttr(d.imageUrl) + '" alt="" loading="lazy" ' +
         'onerror="this.outerHTML=\'<div class=\\\'dish-img placeholder\\\'>🍜</div>\'">'
       : '<div class="dish-img placeholder">🍜</div>';
-    const sold = d.isSoldOut ? '<div class="sold-out">已售罄</div>' : '';
+    const sold = d.isSoldOut ? '<div class="sold-out">售罄</div>' : '';
     const pt = escapeHtml(d.priceType || '爱心币');
     return (
-      '<article class="dish-card">' +
-        img +
+      '<article class="dish-card' + (d.isSoldOut ? ' is-sold' : '') + '">' +
+        '<div class="dish-img-wrap">' + img + sold + '</div>' +
         '<div class="dish-body">' +
           '<div class="dish-name">' + escapeHtml(d.name) + '</div>' +
           '<div class="dish-desc">' + escapeHtml(d.description || '暂无描述') + '</div>' +
@@ -827,7 +875,6 @@ function renderDishes(dishes) {
           '</div>' +
           '</div>' +
         '</div>' +
-        sold +
       '</article>'
     );
   }).join('');
@@ -842,7 +889,7 @@ async function loadFavoriteIds() {
   try {
     const r = await api('/api/favorite/list/' + uid);
     const list = (r.code === 200 && (r.data?.list || r.data)) || [];
-    favoriteIds = new Set((Array.isArray(list) ? list : []).map(d => Number(d.id || d.dishId)).filter(Boolean));
+    favoriteIds = new Set((Array.isArray(list) ? list : []).map(d => Number((d.dish && d.dish.id) || d.dishId || d.id)).filter(Boolean));
   } catch (e) { favoriteIds = new Set(); }
 }
 async function toggleFavorite(dishId) {
@@ -874,7 +921,7 @@ function addToCart(dishId, qty) {
   const dish = allDishes.find(d => d.id === dishId);
   if (!dish || dish.isSoldOut) return;
   const n = Math.max(1, Math.min(9, Number(qty) || 1));
-  const exist = cart.find(i => i.dishId === dishId);
+  const exist = cart.find(i => i.dishId === dishId && !i.blindBoxRecordId);
   if (exist) {
     exist.quantity += n;
     toast(dish.name + ' ×' + exist.quantity);
@@ -900,7 +947,15 @@ function cartTotalsMap() {
   const map = new Map();
   cart.forEach(i => {
     const pt = i.priceType || '爱心币';
-    const add = Number(i.price) * Number(i.quantity || 0);
+    let add;
+    if (isBlindBoxPromo(i)) {
+      const disc = Number(i.discountPrice != null ? i.discountPrice : i.price);
+      const orig = Number(i.originalPrice != null ? i.originalPrice : i.price);
+      const q = Number(i.quantity || 1);
+      add = disc + orig * Math.max(0, q - 1);
+    } else {
+      add = Number(i.price) * Number(i.quantity || 0);
+    }
     map.set(pt, (map.get(pt) || 0) + (Number.isFinite(add) ? add : 0));
   });
   return map;
@@ -955,6 +1010,20 @@ function closeCart(e) {
   if (!e || e.target === e.currentTarget) hideCart();
 }
 
+
+function cartItemPriceHtml(item) {
+  const pt = escapeHtml(item.priceType || '爱心币');
+  if (isBlindBoxPromo(item)) {
+    const orig = item.originalPrice != null ? item.originalPrice : item.price;
+    const disc = item.discountPrice != null ? item.discountPrice : item.price;
+    const exp = item.expiresAt ? String(item.expiresAt).slice(0, 16).replace('T', ' ') : '';
+    const extra = item.quantity > 1 ? '（其中 1 份八折）' : '';
+    return '原价 ' + orig + ' ' + pt + ' → 8折 ' + disc + ' ' + pt + extra
+      + (exp ? ('<div style="font-size:11px;color:var(--muted)">有效至 ' + escapeHtml(exp) + '</div>') : '');
+  }
+  return item.price + ' ' + pt + ' / 份';
+}
+
 function renderCart() {
   const bd = document.getElementById('cartBody');
   const btn = document.getElementById('submitBtn');
@@ -969,7 +1038,7 @@ function renderCart() {
     '<div class="cart-row">' +
       '<div class="info">' +
         '<div class="name">' + escapeHtml(item.dishName) + '</div>' +
-        '<div class="price">' + item.price + ' ' + escapeHtml(item.priceType) + ' / 份</div>' +
+        '<div class="price">' + cartItemPriceHtml(item) + '</div>' +
         '<div class="qty-ctrl">' +
           '<button type="button" class="qty-btn" onclick="chgQty(' + idx + ',-1)" aria-label="减少">−</button>' +
           '<span class="qty-num">' + item.quantity + '</span>' +
@@ -1006,7 +1075,7 @@ function clearCartNow() {
 
 async function clearCart() {
   if (!cart.length) return;
-  const ok = await askConfirm('确定清空购物车？', '已选菜品将被移除');
+  const ok = await askConfirm('确定清空购物车？', '已选菜品将被移除', { danger: true });
   if (!ok) return;
   clearCartNow();
 }
@@ -1021,11 +1090,15 @@ async function submitOrder() {
   try {
     const orderData = {
       userId: uid,
-      items: cart.map(i => ({
-        dishId: i.dishId,
-        quantity: i.quantity,
-        remark: i.remark || ''
-      })),
+      items: cart.map(i => {
+        const row = {
+          dishId: i.dishId,
+          quantity: i.quantity,
+          remark: i.remark || ''
+        };
+        if (i.blindBoxRecordId) row.blindBoxRecordId = i.blindBoxRecordId;
+        return row;
+      }),
       remark: (document.getElementById('orderRemark') && document.getElementById('orderRemark').value) || ''
     };
     const r = await api('/api/order/create', {
@@ -1350,6 +1423,127 @@ function orderRemarkHtml(o, opts) {
   return '<div class="order-remark' + ((opts && opts.emphasize) ? ' emphasize' : '') +
     '"><span class="or-label">下单备注</span><span class="or-text">' + escapeHtml(text) + '</span></div>';
 }
+function shanghaiYmd(d) {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).format(d instanceof Date ? d : new Date(d));
+  } catch (e) {
+    const x = d instanceof Date ? d : new Date(d);
+    return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+  }
+}
+function daysTogetherFromDate(dateStr) {
+  const norm = normalizeAnniDate(dateStr);
+  if (!norm) return null;
+  const start = new Date(norm + 'T00:00:00+08:00');
+  if (isNaN(start.getTime())) return null;
+  const today = new Date(shanghaiYmd(new Date()) + 'T00:00:00+08:00');
+  const diff = Math.round((today - start) / 86400000);
+  if (diff < 0) return null;
+  return diff + 1;
+}
+function pickTogetherAnniversaryDate(list) {
+  let best = null;
+  (list || []).forEach(a => {
+    const type = String(a && a.type || '').toLowerCase();
+    if (!['first_date', 'love', 'love_day'].includes(type)) return;
+    const dateStr = normalizeAnniDate(a.date || a.anniversaryDate);
+    if (!dateStr) return;
+    if (!best || dateStr < best) best = dateStr;
+  });
+  return best;
+}
+function parseApiList(r) {
+  const list = (r && r.code === 200 && (r.data && r.data.list || r.data)) || [];
+  return Array.isArray(list) ? list : [];
+}
+function isTodoUnfinished(t) {
+  if (!t) return false;
+  if (t.completed === true) return false;
+  const st = String(t.status || '').toLowerCase();
+  return st !== 'completed' && st !== 'done' && st !== 'cancelled' && st !== 'canceled';
+}
+function orderCreatedRaw(o) {
+  return o && (o.createdAt || o.createTime || o.orderTime || o.created_at);
+}
+function isInCurrentShanghaiMonth(raw) {
+  if (raw == null || raw === '') return false;
+  let d;
+  const s = String(raw);
+  if (/^\d{4}-\d{2}-\d{2}/.test(s) && !/[TZtz]|[+-]\d{2}:?\d{2}$/.test(s.slice(10))) {
+    d = new Date(s.slice(0, 19).replace(' ', 'T') + '+08:00');
+  } else {
+    d = new Date(raw);
+  }
+  if (isNaN(d.getTime())) return false;
+  return shanghaiYmd(d).slice(0, 7) === shanghaiYmd(new Date()).slice(0, 7);
+}
+function setMineStat(id, n) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = (n == null ? '–' : String(n));
+}
+async function loadMineTogetherDays() {
+  const el = document.getElementById('mineTogether');
+  if (!el) return;
+  el.hidden = true;
+  el.textContent = '';
+  try {
+    const uid = getUserId();
+    if (!uid) return;
+    const r = await api('/api/anniversary/list/' + uid);
+    const days = daysTogetherFromDate(pickTogetherAnniversaryDate(parseApiList(r)));
+    if (days == null) return;
+    el.textContent = '在一起第 ' + days + ' 天';
+    el.hidden = false;
+  } catch (e) { /* keep hidden */ }
+}
+async function loadMineStats() {
+  const uid = getUserId();
+  if (!uid) {
+    setMineStat('mineStatTodos', null);
+    setMineStat('mineStatFavs', null);
+    setMineStat('mineStatOrders', null);
+    return;
+  }
+  const safe = async (fn) => { try { return await fn(); } catch (e) { return null; } };
+  const [todoN, favN, ordN] = await Promise.all([
+    safe(async () => parseApiList(await api('/api/todo/list/' + uid)).filter(isTodoUnfinished).length),
+    safe(async () => parseApiList(await api('/api/favorite/list/' + uid)).length),
+    safe(async () => {
+      const r = isChef() ? await api('/api/order/list') : await api('/api/order/user/' + uid);
+      return parseApiList(r).filter(o => isInCurrentShanghaiMonth(orderCreatedRaw(o))).length;
+    })
+  ]);
+  setMineStat('mineStatTodos', todoN);
+  setMineStat('mineStatFavs', favN);
+  setMineStat('mineStatOrders', ordN);
+}
+async function loadMineExtras() {
+  loadMineTogetherDays();
+  loadMineStats();
+}
+function orderProgressHtml(status) {
+  const ns = normalizeStatus(status);
+  if (ns === 'cancelled' || ns === 'canceled') {
+    return '<div class="order-progress is-cancelled"><span class="op-cancelled">已取消</span></div>';
+  }
+  const steps = [
+    { key: 'pending', label: '待接单' },
+    { key: 'cooking', label: '制作中' },
+    { key: 'ready', label: '待取餐' },
+    { key: 'completed', label: '完成' }
+  ];
+  const idxMap = { pending: 0, cooking: 1, ready: 2, completed: 3 };
+  const current = Object.prototype.hasOwnProperty.call(idxMap, ns) ? idxMap[ns] : -1;
+  const items = steps.map((step, i) => {
+    let cls = '';
+    if (current >= 0 && i < current) cls = ' done';
+    else if (current >= 0 && i === current) cls = (ns === 'completed' ? ' done current' : ' current');
+    return '<li class="' + cls.trim() + '"><span class="op-dot"></span><span class="op-lab">' + step.label + '</span></li>';
+  }).join('');
+  return '<ol class="order-progress" aria-label="订单进度">' + items + '</ol>';
+}
 function renderOrders(orders) {
   const box = document.getElementById('orderList');
   const list = filteredOrders(orders);
@@ -1367,10 +1561,13 @@ function renderOrders(orders) {
     const st = statusLabel(o.status);
     const time = o.createdAt ? new Date(o.createdAt).toLocaleString('zh-CN') : '-';
     let actions = '<button type="button" class="btn btn-ghost" onclick="viewOrder(' + o.id + ')">详情</button>';
+    if (canReorderOrder(o)) {
+      actions += '<button type="button" class="btn btn-primary" onclick="reorderOrder(' + o.id + ')">再来一单</button>';
+    }
     if (!isChef() && ns === 'pending') {
       actions += '<button type="button" class="btn btn-danger" onclick="cancelOrder(\'' + escapeAttr(o.orderNo) + '\')">取消</button>';
     }
-    if (isChef() && CHEF_NEXT[ns]) {
+        if (isChef() && CHEF_NEXT[ns]) {
       CHEF_NEXT[ns].forEach(n => {
         actions += '<button type="button" class="btn btn-primary" onclick="updateOrderStatus(\'' +
           escapeAttr(o.orderNo) + '\',\'' + n.status + '\')">' + n.label + '</button>';
@@ -1388,6 +1585,7 @@ function renderOrders(orders) {
           '</div>' +
           '<span class="status-pill status-' + escapeAttr(ns) + '">' + st + '</span>' +
         '</div>' +
+        orderProgressHtml(o.status) +
         itemsPreviewHtml(o) +
         orderRemarkHtml(o, { emphasize: isChef() }) +
         '<div class="order-sum">合计 <strong>' + escapeHtml(formatOrderPrice(o)) + '</strong></div>' +
@@ -1454,6 +1652,7 @@ async function viewOrder(id) {
         '<div class="detail-row"><span class="k">订单号</span><span class="v">' + escapeHtml(o.orderNo || ('#' + (o.id || ''))) + '</span></div>' +
         '<div class="detail-row"><span class="k">状态</span><span class="v"><span class="status-pill status-' +
           escapeAttr(ns) + '">' + st + '</span></span></div>' +
+        orderProgressHtml(o.status) +
         '<div class="detail-row"><span class="k">下单时间</span><span class="v">' + time + '</span></div>' +
         (finishTime ? '<div class="detail-row"><span class="k">完成时间</span><span class="v">' + finishTime + '</span></div>' : '') +
         '<div class="detail-row"><span class="k">合计</span><span class="v" style="color:var(--rose);font-weight:750">' +
@@ -1461,6 +1660,9 @@ async function viewOrder(id) {
         ('<div class="detail-row"><span class="k">下单备注</span><span class="v' + (orderRemarkText(o) ? ' remark-hi' : '') + '">' + (orderRemarkText(o) ? escapeHtml(orderRemarkText(o)) : '无') + '</span></div>') +
         itemsHtml;
       let footBtns = '';
+      if (canReorderOrder(o)) {
+        footBtns += '<button type="button" class="btn btn-primary" onclick="reorderOrder(' + o.id + ')">再来一单</button>';
+      }
       if (!isChef() && ns === 'pending') {
         footBtns += '<button type="button" class="btn btn-danger" onclick="cancelOrder(\'' +
           escapeAttr(o.orderNo) + '\');hideDetail()">取消订单</button>';
@@ -1480,6 +1682,24 @@ async function viewOrder(id) {
   }
 }
 
+function canReorderOrder(o) {
+  const uid = getUserId();
+  return !!(uid && o && o.userId != null && Number(o.userId) === Number(uid));
+}
+async function reorderOrder(orderId) {
+  try {
+    await LovePage.reorderOrder(orderId, {
+      onGoCart: function () {
+        try { hideDetail(); } catch (e) {}
+        switchTab('order');
+        showCart();
+      }
+    });
+  } catch (e) {
+    if (!e || e.message !== 'unauthorized') toast('再来一单失败');
+  }
+}
+
 function hideDetail() {
   document.getElementById('detailModal').classList.remove('show');
 }
@@ -1488,7 +1708,7 @@ function closeDetail(e) {
 }
 
 async function cancelOrder(orderNo) {
-  const ok = await askConfirm('取消订单？', '订单 ' + orderNo + ' 将被取消');
+  const ok = await askConfirm('取消订单？', '订单 ' + orderNo + ' 将被取消', { danger: true });
   if (!ok) return;
   try {
     const r = await api('/api/order/cancel', {

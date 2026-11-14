@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#FCE8EE">
-<title>转盘抽奖 · Love</title>
-<link rel="stylesheet" href="/css/love.css">
+<title>转盘抽奖 · 布布大厨</title>
+<link rel="stylesheet" href="/css/love.css?v=bubu-ui1">
 
 <style>
 
@@ -36,6 +36,13 @@
 .wheel-pointer {
   position:absolute; top:-8px; left:50%; transform:translateX(-50%);
   font-size:28px; z-index:2; filter:drop-shadow(0 2px 4px rgba(0,0,0,.15));
+}
+.wheel-wrap.is-spinning .wheel{ box-shadow:0 8px 28px rgba(232,90,122,.4), 0 0 0 6px rgba(232,90,122,.12); }
+.wheel-wrap.is-spinning .wheel-pointer{ animation:pointerBounce .4s ease-in-out infinite; }
+@keyframes pointerBounce{ 0%,100%{ transform:translateX(-50%) translateY(0);} 50%{ transform:translateX(-50%) translateY(3px);} }
+@media (prefers-reduced-motion: reduce){
+  .wheel{ transition-duration:.4s !important; }
+  .wheel-wrap.is-spinning .wheel-pointer{ animation:none; }
 }
 .prize-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .prize-cell {
@@ -90,7 +97,7 @@
   </main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/js/love-page.js"></script>
+<script src="/js/love-page.js?v=bubu-ui1"></script>
 
 <script>
 
@@ -144,35 +151,72 @@ function renderPrizeList() {
       </div>
     </div>`).join('') || '<div class="lp-empty"><p>暂无奖品配置</p></div>';
 }
+function prefersMotionOff(){
+  return window.LovePage && typeof LovePage.prefersReducedMotion === 'function'
+    ? LovePage.prefersReducedMotion()
+    : !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+function findPrizeIndex(prize){
+  if (!prize || !prizes.length) return -1;
+  const pid = prize.id != null ? prize.id : prize.prizeId;
+  let i = prizes.findIndex(p => pid != null && p.id === pid);
+  if (i < 0 && prize.name) i = prizes.findIndex(p => p.name === prize.name);
+  if (i < 0 && prize.prizeType) i = prizes.findIndex(p => p.prizeType === prize.prizeType && p.prizeType === 'thanks');
+  return i;
+}
+function rotationForIndex(prizeIndex){
+  const seg = 360 / prizes.length;
+  const center = prizeIndex * seg + seg / 2;
+  return (360 - (center % 360)) % 360;
+}
+function spinWheelTo(prizeIndex){
+  const wheel = document.getElementById('wheel');
+  const wrap = document.querySelector('.wheel-wrap');
+  const reduce = prefersMotionOff();
+  const duration = reduce ? 400 : 4000;
+  const target = rotationForIndex(prizeIndex);
+  const curMod = ((currentRotation % 360) + 360) % 360;
+  const extra = (target - curMod + 360) % 360;
+  const spins = reduce ? 0 : (5 + Math.floor(Math.random() * 3));
+  const finalRotation = currentRotation + spins * 360 + extra;
+  wheel.style.transition = 'transform ' + duration + 'ms cubic-bezier(.17,.67,.12,.99)';
+  if (wrap) wrap.classList.add('is-spinning');
+  void wheel.offsetWidth;
+  wheel.style.transform = 'rotate(' + finalRotation + 'deg)';
+  currentRotation = finalRotation;
+  return duration;
+}
 async function spin() {
   if (isSpinning) return;
   if (!prizes.length) { LovePage.toast('暂无奖品'); return; }
   isSpinning = true;
   const btn = document.getElementById('spinBtn');
+  const wrap = document.querySelector('.wheel-wrap');
   btn.disabled = true; btn.textContent = '抽奖中…';
   try {
-    const r = await LovePage.api(`/api/lottery/draw?userId=${userId}`, { method: 'POST' });
+    const r = await LovePage.api('/api/lottery/draw?userId=' + userId, { method: 'POST' });
     const ok = r.code === 200 || r.success;
     const prize = r.prize || r.data?.prize || r.data;
     if (ok && prize) {
-      const prizeIndex = Math.max(0, prizes.findIndex(p => p.id === prize.id));
-      const segmentAngle = 360 / prizes.length;
-      const targetAngle = 360 - (prizeIndex * segmentAngle) - (segmentAngle / 2);
-      const spins = 5 + Math.random() * 3;
-      const finalRotation = currentRotation + (spins * 360) + targetAngle;
-      const wheel = document.getElementById('wheel');
-      wheel.style.transform = `rotate(${finalRotation}deg)`;
-      currentRotation = finalRotation;
-      setTimeout(() => {
+      const prizeIndex = findPrizeIndex(prize);
+      let wait = 0;
+      if (prizeIndex >= 0) wait = spinWheelTo(prizeIndex);
+      setTimeout(function(){
+        if (wrap) wrap.classList.remove('is-spinning');
         showResult({ prize });
+        if (prize.prizeType !== 'thanks' && window.LovePage && LovePage.burstFx) {
+          LovePage.burstFx(document.getElementById('resultIcon'), ['🎉','✨','💖']);
+        }
         loadStats(); loadHistory();
         isSpinning = false; btn.disabled = false; btn.textContent = '开始抽奖';
-      }, 4000);
+      }, wait);
     } else {
+      if (wrap) wrap.classList.remove('is-spinning');
       LovePage.toast(r.message || '抽奖失败');
       isSpinning = false; btn.disabled = false; btn.textContent = '开始抽奖';
     }
   } catch (e) {
+    if (wrap) wrap.classList.remove('is-spinning');
     LovePage.toast('抽奖失败，请重试');
     isSpinning = false; btn.disabled = false; btn.textContent = '开始抽奖';
   }
