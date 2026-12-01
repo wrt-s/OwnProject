@@ -7,7 +7,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#FCE8EE">
     <title>布布大厨 · 恋爱点单</title>
-    <link rel="stylesheet" href="/css/love.css?v=bubu-ui3">
+    <link rel="stylesheet" href="/css/love.css?v=bubu-orders1">
 </head>
 <body>
 <div class="app">
@@ -61,11 +61,13 @@
                 <button type="button" id="aiOrderBtn" onclick="aiOneSentenceOrder()">点单</button>
                 <button type="button" id="surpriseBtn" class="surprise-btn" onclick="getSurprise()" title="智能推荐">智能推荐</button>
             </div>
-            <div class="cat-scroll" id="catScroll"></div>
             </div>
             <div id="tastePinBanner" class="taste-pin-banner" hidden></div>
+            <div class="order-body">
+            <nav class="cat-scroll" id="catScroll" aria-label="菜品分类"></nav>
             <div class="dish-list" id="dishList">
                 <div class="loading"><div class="spinner"></div><span>加载菜品中…</span></div>
+            </div>
             </div>
         </section>
 
@@ -75,12 +77,29 @@
                 <h2 id="ordersTitle">我的订单</h2>
                 <span class="hint" id="orderCountHint"></span>
             </div>
-            <div class="kitchen-bar chef-only" id="kitchenBar">
-                <button type="button" class="kitchen-chip active" data-kfilter="all" onclick="setKitchenFilter('all')">全部</button>
-                <button type="button" class="kitchen-chip" data-kfilter="pending" onclick="setKitchenFilter('pending')">待接单</button>
-                <button type="button" class="kitchen-chip" data-kfilter="cooking" onclick="setKitchenFilter('cooking')">制作中</button>
-                <button type="button" class="kitchen-chip" data-kfilter="ready" onclick="setKitchenFilter('ready')">待取餐</button>
-                <button type="button" class="kitchen-chip" data-kfilter="active" onclick="setKitchenFilter('active')">进行中</button>
+            <div class="orders-filters" id="ordersFilters">
+                <div class="search-bar orders-search-bar" id="orderSearchBar">
+                    <span class="search-ico" aria-hidden="true">🔍</span>
+                    <input id="orderSearchInput" type="search" maxlength="40"
+                           placeholder="搜索订单号、菜品或备注"
+                           enterkeyhint="search"
+                           oninput="setOrderSearch(this.value)">
+                </div>
+                <div class="kitchen-bar" id="kitchenBar" role="toolbar" aria-label="按状态筛选">
+                    <button type="button" class="kitchen-chip active" data-kfilter="all" onclick="setKitchenFilter('all')">全部</button>
+                    <button type="button" class="kitchen-chip" data-kfilter="pending" onclick="setKitchenFilter('pending')">待接单</button>
+                    <button type="button" class="kitchen-chip" data-kfilter="cooking" onclick="setKitchenFilter('cooking')">制作中</button>
+                    <button type="button" class="kitchen-chip" data-kfilter="ready" onclick="setKitchenFilter('ready')">待取餐</button>
+                    <button type="button" class="kitchen-chip" data-kfilter="active" onclick="setKitchenFilter('active')">进行中</button>
+                    <button type="button" class="kitchen-chip" data-kfilter="completed" onclick="setKitchenFilter('completed')">已完成</button>
+                    <button type="button" class="kitchen-chip" data-kfilter="cancelled" onclick="setKitchenFilter('cancelled')">已取消</button>
+                </div>
+                <div class="kitchen-bar date-bar" id="orderDateBar" role="toolbar" aria-label="按日期筛选">
+                    <button type="button" class="kitchen-chip active" data-dfilter="all" onclick="setOrderDateFilter('all')">全部时间</button>
+                    <button type="button" class="kitchen-chip" data-dfilter="today" onclick="setOrderDateFilter('today')">今天</button>
+                    <button type="button" class="kitchen-chip" data-dfilter="7d" onclick="setOrderDateFilter('7d')">近7天</button>
+                    <button type="button" class="kitchen-chip" data-dfilter="month" onclick="setOrderDateFilter('month')">本月</button>
+                </div>
             </div>
             <div id="orderList">
                 <div class="loading"><div class="spinner"></div><span>加载中…</span></div>
@@ -345,6 +364,6 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="/js/love-app-notify.js?v=nonotify1"></script>
 <script src="/js/love-page.js?v=bubu-ui6"></script>
-<script src="/js/love.js?v=bubu-ui5"></script>
+<script src="/js/love.js?v=bubu-orders1"></script>
 </body>
 </html>

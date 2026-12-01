@@ -192,7 +192,6 @@ button, input, textarea { font-family: inherit; }
   margin: 0 -6px 4px;
   padding: 0 6px 4px;
 }
-#page-order { padding-top: 6px; }
 .search-bar {
   display: flex;
   align-items: center;
@@ -538,38 +537,142 @@ a.anni-chip:active,
   display: none;
 }
 
-/* Category chips */
-.cat-scroll {
+/* Order page: Meituan-style left categories + right menu */
+#page-order.page.active {
   display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  padding: 2px 2px 8px;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 6px 0 0;
+}
+#page-order .order-toolbar {
+  position: relative;
+  top: auto;
+  flex-shrink: 0;
+  z-index: 8;
+  background: var(--bg);
+  margin: 0;
+  padding: 0 14px 6px;
+}
+#page-order #tastePinBanner.taste-pin-banner {
+  flex-shrink: 0;
+  margin: 0 14px 8px;
+}
+#page-order #tastePinBanner.taste-pin-banner[hidden] {
+  display: none;
+}
+.order-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  align-items: stretch;
+}
+
+/* Vertical category sidebar */
+.cat-scroll {
+  width: 100px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   scrollbar-width: none;
-  margin: 0 -2px;
+  background: #f3eef0;
+  padding: 6px 0 calc(var(--tab-h) + var(--safe-bottom) + 72px);
+  margin: 0;
 }
 .cat-scroll::-webkit-scrollbar { display: none; }
 .cat-chip {
   flex-shrink: 0;
-  padding: 5px 11px;
-  border-radius: var(--radius-pill);
-  background: var(--card);
-  border: 1px solid var(--rose-line);
-  font-size: 12px;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 52px;
+  padding: 14px 8px;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
   color: var(--text-2);
   cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  text-align: center;
+  white-space: normal;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  transition: background 0.15s, color 0.15s;
+  position: relative;
+  -webkit-tap-highlight-color: transparent;
 }
 .cat-chip.active {
+  background: var(--bg);
+  color: var(--rose);
+  border: none;
+  font-weight: 800;
+  box-shadow: none;
+}
+.cat-chip.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 16%;
+  bottom: 16%;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
   background: var(--rose);
-  color: #fff;
-  border-color: var(--rose);
-  font-weight: 650;
-  box-shadow: 0 4px 12px rgba(232, 90, 122, 0.28);
+}
+@media (min-width: 768px) {
+  .cat-scroll {
+    width: 120px;
+    gap: 6px;
+    padding-top: 8px;
+  }
+  .cat-chip {
+    min-height: 56px;
+    padding: 16px 10px;
+    font-size: 15px;
+  }
 }
 
-/* Dish list */
-.dish-list { display: flex; flex-direction: column; gap: 8px; }
+/* Right scrolling menu */
+.dish-list {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 0 12px calc(var(--tab-h) + var(--safe-bottom) + 72px);
+}
+.dish-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 10px;
+}
+.dish-section-title {
+  margin: 0;
+  padding: 8px 2px 2px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--bg);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
 .dish-card {
   background: var(--card);
   border-radius: 14px;
@@ -1396,14 +1499,29 @@ a.anni-chip:active,
 .role-badge.orderer { background: #FFF1F4; color: var(--rose); }
 .role-badge.chef { background: #EEF2FF; color: #4338CA; }
 
+.orders-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.orders-filters .orders-search-bar {
+  margin-bottom: 0;
+}
 .kitchen-bar {
   display: flex;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 0;
   overflow-x: auto;
   scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
 }
 .kitchen-bar::-webkit-scrollbar { display: none; }
+.kitchen-bar.date-bar .kitchen-chip.active {
+  background: var(--rose);
+  border-color: var(--rose);
+  color: #fff;
+}
 .kitchen-chip {
   flex-shrink: 0;
   padding: 7px 12px;

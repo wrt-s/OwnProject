@@ -198,6 +198,8 @@ let currentKeyword = '';
 let currentTab = 'order';
 let confirmResolver = null;
 let kitchenFilter = 'all';
+let orderDateFilter = 'all';
+let orderSearchKeyword = '';
 let cachedOrders = [];
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -758,36 +760,189 @@ async function loadCoin() {
 }
 
 /* ---------- Categories & Dishes ---------- */
+var OTHER_CAT_ID = 'other';
+var menuJumping = false;
+var menuJumpTimer = 0;
+var menuSpyRaf = 0;
+
+function categoryKey(id) {
+  if (id == null || id === '' || id === OTHER_CAT_ID || id === 'null') return OTHER_CAT_ID;
+  return String(id);
+}
+
+function normalizeCatId(id) {
+  var key = categoryKey(id);
+  if (key === OTHER_CAT_ID) return OTHER_CAT_ID;
+  var n = Number(key);
+  return Number.isFinite(n) ? n : key;
+}
+
+function knownCategoryIds() {
+  return new Set((categories || []).map(function (c) { return Number(c.id); }));
+}
+
+function hasUncategorized(list) {
+  var known = knownCategoryIds();
+  return (list || []).some(function (d) {
+    return d.categoryId == null || d.categoryId === '' || !known.has(Number(d.categoryId));
+  });
+}
+
+function dishMatchesKeyword(d, kw) {
+  if (!kw) return true;
+  return (d.name && d.name.toLowerCase().includes(kw)) ||
+    (d.description && d.description.toLowerCase().includes(kw)) ||
+    (d.tags && d.tags.toLowerCase().includes(kw));
+}
+
+function groupDishes(dishes) {
+  var known = knownCategoryIds();
+  var groups = [];
+  (categories || []).forEach(function (c) {
+    var items = dishes.filter(function (d) { return Number(d.categoryId) === Number(c.id); });
+    if (items.length) groups.push({ id: c.id, name: c.name, icon: c.icon, dishes: items });
+  });
+  var others = dishes.filter(function (d) {
+    return d.categoryId == null || d.categoryId === '' || !known.has(Number(d.categoryId));
+  });
+  if (others.length) groups.push({ id: OTHER_CAT_ID, name: '其他', icon: '', dishes: others });
+  return groups;
+}
+
+function sidebarItems(visibleIds) {
+  var items = [];
+  (categories || []).forEach(function (c) {
+    if (visibleIds && !visibleIds.has(categoryKey(c.id))) return;
+    items.push(c);
+  });
+  var showOther = visibleIds ? visibleIds.has(OTHER_CAT_ID) : hasUncategorized(allDishes);
+  if (showOther) items.push({ id: OTHER_CAT_ID, name: '其他', icon: '' });
+  return items;
+}
+
+function scrollActiveCatIntoView() {
+  var box = document.getElementById('catScroll');
+  var active = box && box.querySelector('.cat-chip.active');
+  if (active && typeof active.scrollIntoView === 'function') {
+    active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+}
+
+function highlightSidebar(id) {
+  var box = document.getElementById('catScroll');
+  if (!box) return;
+  var key = categoryKey(id);
+  box.querySelectorAll('.cat-chip').forEach(function (btn) {
+    var on = btn.getAttribute('data-cat-id') === key;
+    btn.classList.toggle('active', on);
+    if (on) btn.setAttribute('aria-current', 'true');
+    else btn.removeAttribute('aria-current');
+  });
+  scrollActiveCatIntoView();
+}
+
 async function loadCategories() {
   try {
-    const r = await api('/api/category/list');
+    var r = await api('/api/category/list');
     if (r.code === 200) {
       categories = r.data || [];
-      renderCategories();
+      if (allDishes && allDishes.length) filterAndRender();
+      else renderCategories();
     }
   } catch (e) { console.error(e); }
 }
 
-function renderCategories() {
-  const box = document.getElementById('catScroll');
-  const items = [{ id: null, name: '全部', icon: '💕' }].concat(categories);
-  box.innerHTML = items.map(c => {
-    const active = (c.id === null && currentCategoryId === null) || currentCategoryId === c.id;
+function renderCategories(visibleIds) {
+  var box = document.getElementById('catScroll');
+  if (!box) return;
+  var items = sidebarItems(visibleIds);
+  if (items.length && (currentCategoryId == null || !items.some(function (c) {
+    return categoryKey(c.id) === categoryKey(currentCategoryId);
+  }))) {
+    currentCategoryId = items[0].id;
+  }
+  box.innerHTML = items.map(function (c) {
+    var active = categoryKey(currentCategoryId) === categoryKey(c.id);
+    var label = ((c.icon ? c.icon + ' ' : '') + (c.name || '')).trim() || '分类';
     return '<button type="button" class="cat-chip' + (active ? ' active' : '') + '"' +
-      ' onclick="selectCategory(' + (c.id === null ? 'null' : c.id) + ')">' +
-      (c.icon ? escapeHtml(c.icon) + ' ' : '') + escapeHtml(c.name) +
+      ' data-cat-id="' + escapeAttr(categoryKey(c.id)) + '"' +
+      (active ? ' aria-current="true"' : '') +
+      ' onclick="selectCategory(this.getAttribute(\'data-cat-id\'))">' +
+      escapeHtml(label) +
       '</button>';
   }).join('');
+  scrollActiveCatIntoView();
 }
 
 function selectCategory(id) {
-  currentCategoryId = id;
-  // Category chips (incl. 全部) reset search keyword so the list is not stuck filtered
-  currentKeyword = '';
-  const searchInput = document.getElementById('dishSearchInput');
-  if (searchInput) searchInput.value = '';
-  renderCategories();
-  filterAndRender();
+  currentCategoryId = normalizeCatId(id);
+  if (currentKeyword) {
+    currentKeyword = '';
+    var searchInput = document.getElementById('dishSearchInput');
+    if (searchInput) searchInput.value = '';
+    filterAndRender();
+  } else {
+    highlightSidebar(currentCategoryId);
+  }
+  jumpToCategory(currentCategoryId);
+}
+
+function sectionOffset(box, sec) {
+  return sec.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+}
+
+function jumpToCategory(id) {
+  var box = document.getElementById('dishList');
+  var sec = document.getElementById('dish-sec-' + categoryKey(id));
+  if (!box || !sec) return;
+  menuJumping = true;
+  window.clearTimeout(menuJumpTimer);
+  var reduce = false;
+  try { reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+  box.scrollTo({ top: Math.max(0, sectionOffset(box, sec)), behavior: reduce ? 'auto' : 'smooth' });
+  function unlock() {
+    menuJumping = false;
+    box.removeEventListener('scrollend', unlock);
+  }
+  box.addEventListener('scrollend', unlock);
+  menuJumpTimer = window.setTimeout(unlock, reduce ? 50 : 480);
+}
+
+function bindMenuScrollSpy() {
+  var box = document.getElementById('dishList');
+  if (!box || box._menuSpyBound) return;
+  box.addEventListener('scroll', onMenuScroll, { passive: true });
+  box._menuSpyBound = true;
+}
+
+function onMenuScroll() {
+  if (menuJumping || currentKeyword) return;
+  if (menuSpyRaf) return;
+  menuSpyRaf = requestAnimationFrame(function () {
+    menuSpyRaf = 0;
+    updateActiveFromScroll();
+  });
+}
+
+function updateActiveFromScroll() {
+  var box = document.getElementById('dishList');
+  if (!box) return;
+  var sections = box.querySelectorAll('.dish-section');
+  if (!sections.length) return;
+  var current = sections[0];
+  var y = box.scrollTop + 12;
+  sections.forEach(function (sec) {
+    if (sectionOffset(box, sec) <= y) current = sec;
+  });
+  if (box.scrollTop + box.clientHeight >= box.scrollHeight - 8) {
+    current = sections[sections.length - 1];
+  }
+  var id = current && current.getAttribute('data-cat-id');
+  if (!id) return;
+  if (categoryKey(currentCategoryId) !== id) {
+    currentCategoryId = normalizeCatId(id);
+    highlightSidebar(currentCategoryId);
+  }
 }
 
 let todayTasteMatch = null;
@@ -822,7 +977,7 @@ function renderTastePinBanner() {
   }
   box.hidden = false;
   box.innerHTML = '<strong>今日口味 · ' + escapeHtml(d.taste) + '</strong>' +
-    '<span>' + escapeHtml(d.message || ('对应菜已置顶')) + '</span>';
+    '<span>' + escapeHtml(d.message || '对应菜已在菜单中标记') + '</span>';
 }
 
 function isTastePinnedDish(d) {
@@ -856,84 +1011,87 @@ function doSearch(keyword) {
 
 function applyDishSearch(keyword) {
   currentKeyword = (keyword || '').trim();
-  // clear category so search is global unless user re-picks
-  currentCategoryId = null;
-  if (typeof renderCategories === 'function') renderCategories();
+  const searchInput = document.getElementById('dishSearchInput');
+  if (searchInput) searchInput.value = currentKeyword;
   filterAndRender();
   switchTab('order');
 }
 
-function filterAndRender() {
+function filterAndRender(opts) {
+  const box = document.getElementById('dishList');
+  const keepScroll = opts && opts.keepScroll;
+  const prevScroll = keepScroll && box ? box.scrollTop : 0;
   let list = allDishes.slice();
-  if (currentCategoryId != null) {
-    list = list.filter(d => d.categoryId === currentCategoryId);
-  }
   if (currentKeyword) {
     const kw = currentKeyword.toLowerCase();
-    list = list.filter(d =>
-      (d.name && d.name.toLowerCase().includes(kw)) ||
-      (d.description && d.description.toLowerCase().includes(kw)) ||
-      (d.tags && d.tags.toLowerCase().includes(kw))
-    );
-  }
-  if (todayTasteMatch && todayTasteMatch.matched) {
-    const pinned = [];
-    const rest = [];
-    list.forEach(function (d) {
-      (isTastePinnedDish(d) ? pinned : rest).push(d);
-    });
-    list = pinned.concat(rest);
+    list = list.filter(function (d) { return dishMatchesKeyword(d, kw); });
   }
   renderTastePinBanner();
   renderDishes(list);
+  if (keepScroll && box) box.scrollTop = prevScroll;
+}
+
+function renderDishCard(d) {
+  const tags = [];
+  if (d.isSignature) tags.push('<span class="tag sig">拿手</span>');
+  if (d.isNew) tags.push('<span class="tag new">新品</span>');
+  if (isTastePinnedDish(d)) tags.push('<span class="tag rec">今日口味</span>');
+  if (d.isRecommended) tags.push('<span class="tag rec">推荐</span>');
+  if (d.tags) {
+    String(d.tags).split(/[,，]/).filter(Boolean).slice(0, 3).forEach(t => {
+      tags.push('<span class="tag">' + escapeHtml(t.trim()) + '</span>');
+    });
+  }
+  const img = d.imageUrl
+    ? '<img class="dish-img" src="' + escapeAttr(d.imageUrl) + '" alt="" loading="lazy" ' +
+      'onerror="this.outerHTML=\'<div class=\\\'dish-img placeholder\\\'>🍜</div>\'">'
+    : '<div class="dish-img placeholder">🍜</div>';
+  const sold = d.isSoldOut ? '<div class="sold-out">售罄</div>' : '';
+  const pt = escapeHtml(d.priceType || '爱心币');
+  return (
+    '<article class="dish-card' + (d.isSoldOut ? ' is-sold' : '') + (isTastePinnedDish(d) ? ' is-taste-pin' : '') + '">' +
+      '<div class="dish-img-wrap">' + img + sold + '</div>' +
+      '<div class="dish-body">' +
+        '<div class="dish-name">' + escapeHtml(d.name) + '</div>' +
+        '<div class="dish-desc">' + escapeHtml(d.description || '暂无描述') + '</div>' +
+        (tags.length ? '<div class="dish-tags">' + tags.join('') + '</div>' : '') +
+        '<div class="dish-foot">' +
+          '<div class="dish-price">' + d.price + '<small>' + pt + '</small></div>' +
+          '<div class="dish-actions">' +
+          '<button type="button" class="dish-fav' + (favoriteIds.has(d.id) ? ' on' : '') +
+            '" onclick="toggleFavorite(' + d.id + ')" aria-label="收藏">' + (favoriteIds.has(d.id) ? '♥' : '♡') + '</button>' +
+          '<button type="button" class="btn-add" ' + (d.isSoldOut ? 'disabled' : '') +
+            ' onclick="addToCart(' + d.id + ')" aria-label="加入购物车">+</button>' +
+        '</div>' +
+        '</div>' +
+      '</div>' +
+    '</article>'
+  );
 }
 
 function renderDishes(dishes) {
   const box = document.getElementById('dishList');
   if (!dishes.length) {
     box.innerHTML = emptyHtml('🍽️', '暂无菜品', currentKeyword ? '换个关键词试试' : '去后台加一点心意吧');
+    renderCategories(new Set());
     return;
   }
-  box.innerHTML = dishes.map(d => {
-    const tags = [];
-    if (d.isSignature) tags.push('<span class="tag sig">拿手</span>');
-    if (d.isNew) tags.push('<span class="tag new">新品</span>');
-    if (isTastePinnedDish(d)) tags.push('<span class="tag rec">今日口味</span>');
-    if (d.isRecommended) tags.push('<span class="tag rec">推荐</span>');
-    if (d.tags) {
-      String(d.tags).split(/[,，]/).filter(Boolean).slice(0, 3).forEach(t => {
-        tags.push('<span class="tag">' + escapeHtml(t.trim()) + '</span>');
-      });
-    }
-    const img = d.imageUrl
-      ? '<img class="dish-img" src="' + escapeAttr(d.imageUrl) + '" alt="" loading="lazy" ' +
-        'onerror="this.outerHTML=\'<div class=\\\'dish-img placeholder\\\'>🍜</div>\'">'
-      : '<div class="dish-img placeholder">🍜</div>';
-    const sold = d.isSoldOut ? '<div class="sold-out">售罄</div>' : '';
-    const pt = escapeHtml(d.priceType || '爱心币');
-    return (
-      '<article class="dish-card' + (d.isSoldOut ? ' is-sold' : '') + (isTastePinnedDish(d) ? ' is-taste-pin' : '') + '">' +
-        '<div class="dish-img-wrap">' + img + sold + '</div>' +
-        '<div class="dish-body">' +
-          '<div class="dish-name">' + escapeHtml(d.name) + '</div>' +
-          '<div class="dish-desc">' + escapeHtml(d.description || '暂无描述') + '</div>' +
-          (tags.length ? '<div class="dish-tags">' + tags.join('') + '</div>' : '') +
-          '<div class="dish-foot">' +
-            '<div class="dish-price">' + d.price + '<small>' + pt + '</small></div>' +
-            '<div class="dish-actions">' +
-            '<button type="button" class="dish-fav' + (favoriteIds.has(d.id) ? ' on' : '') +
-              '" onclick="toggleFavorite(' + d.id + ')" aria-label="收藏">' + (favoriteIds.has(d.id) ? '♥' : '♡') + '</button>' +
-            '<button type="button" class="btn-add" ' + (d.isSoldOut ? 'disabled' : '') +
-              ' onclick="addToCart(' + d.id + ')" aria-label="加入购物车">+</button>' +
-          '</div>' +
-          '</div>' +
-        '</div>' +
-      '</article>'
-    );
+  const groups = groupDishes(dishes);
+  const visibleIds = new Set(groups.map(function (g) { return categoryKey(g.id); }));
+  renderCategories(visibleIds);
+  box.innerHTML = groups.map(function (g) {
+    var key = categoryKey(g.id);
+    var title = ((g.icon ? g.icon + ' ' : '') + (g.name || '')).trim();
+    return '<section class="dish-section" id="dish-sec-' + escapeAttr(key) + '" data-cat-id="' + escapeAttr(key) + '">' +
+      '<h3 class="dish-section-title">' + escapeHtml(title) + '</h3>' +
+      g.dishes.map(renderDishCard).join('') +
+      '</section>';
   }).join('');
+  bindMenuScrollSpy();
+  if (currentKeyword) {
+    box.scrollTop = 0;
+  }
 }
-
-
 /* ---------- Favorites ---------- */
 let favoriteIds = new Set();
 async function loadFavoriteIds() {
@@ -959,7 +1117,7 @@ async function toggleFavorite(dishId) {
     if (r.code === 200) {
       if (on) favoriteIds.delete(dishId); else favoriteIds.add(dishId);
       toast(on ? '已取消收藏' : '收藏成功');
-      filterAndRender();
+      filterAndRender({ keepScroll: true });
     } else toast(r.message || '操作失败');
   } catch (e) { toast('网络错误'); }
 }
@@ -1373,11 +1531,79 @@ function updateOrdersTabBadge(orders) {
 
 /* ---------- Orders ---------- */
 function setKitchenFilter(f) {
-  kitchenFilter = f;
+  kitchenFilter = f || 'all';
   document.querySelectorAll('#kitchenBar .kitchen-chip').forEach(c => {
-    c.classList.toggle('active', c.dataset.kfilter === f);
+    c.classList.toggle('active', c.dataset.kfilter === kitchenFilter);
   });
   renderOrders(cachedOrders);
+}
+
+function setOrderDateFilter(f) {
+  orderDateFilter = f || 'all';
+  document.querySelectorAll('#orderDateBar .kitchen-chip').forEach(c => {
+    c.classList.toggle('active', c.dataset.dfilter === orderDateFilter);
+  });
+  renderOrders(cachedOrders);
+}
+
+function setOrderSearch(keyword) {
+  orderSearchKeyword = String(keyword || '').trim();
+  const input = document.getElementById('orderSearchInput');
+  if (input && input.value !== keyword) input.value = keyword || '';
+  renderOrders(cachedOrders);
+}
+
+function parseOrderCreatedDate(raw) {
+  if (raw == null || raw === '') return null;
+  const s = String(raw);
+  let d;
+  if (/^\d{4}-\d{2}-\d{2}/.test(s) && !/[TZtz]|[+-]\d{2}:?\d{2}$/.test(s.slice(10))) {
+    d = new Date(s.slice(0, 19).replace(' ', 'T') + '+08:00');
+  } else {
+    d = new Date(raw);
+  }
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function orderMatchesDateFilter(o, filter) {
+  if (!filter || filter === 'all') return true;
+  const d = parseOrderCreatedDate(orderCreatedRaw(o));
+  if (!d) return false;
+  const ymd = shanghaiYmd(d);
+  const today = shanghaiYmd(new Date());
+  if (filter === 'today') return ymd === today;
+  if (filter === 'month') return ymd.slice(0, 7) === today.slice(0, 7);
+  if (filter === '7d') {
+    const start = new Date(today + 'T00:00:00+08:00');
+    const cur = new Date(ymd + 'T00:00:00+08:00');
+    if (isNaN(start.getTime()) || isNaN(cur.getTime())) return false;
+    const diff = Math.round((start - cur) / 86400000);
+    return diff >= 0 && diff <= 6;
+  }
+  return true;
+}
+
+function orderMatchesSearch(o, keyword) {
+  const kw = String(keyword || '').trim().toLowerCase();
+  if (!kw) return true;
+  const no = String((o && (o.orderNo || o.id)) || '').toLowerCase();
+  if (no.includes(kw)) return true;
+  if (String((o && o.remark) || '').toLowerCase().includes(kw)) return true;
+  if (o && o.userId != null && String(o.userId).includes(kw)) return true;
+  return orderItemsOf(o).some(function (it) {
+    return String((it && (it.dishName || it.name)) || '').toLowerCase().includes(kw);
+  });
+}
+
+function updateOrderCountHint(total, shown) {
+  const hint = document.getElementById('orderCountHint');
+  if (!hint) return;
+  if (!total) {
+    hint.textContent = '';
+    return;
+  }
+  if (shown === total) hint.textContent = '共 ' + total + ' 单';
+  else hint.textContent = '显示 ' + shown + ' / 共 ' + total + ' 单';
 }
 
 
@@ -1414,8 +1640,8 @@ async function loadOrders() {
       r = await api('/api/order/user/' + getUserId());
     }
     if (r.code === 200) {
-      cachedOrders = r.data || [];
-      if (hint) hint.textContent = cachedOrders.length ? '共 ' + cachedOrders.length + ' 单' : '';
+      cachedOrders = Array.isArray(r.data) ? r.data : (r.data?.list || []);
+      if (!Array.isArray(cachedOrders)) cachedOrders = [];
       if (isChef()) { await hydrateOrderItemsForChef(cachedOrders); }
       renderOrders(cachedOrders);
       updateOrdersTabBadge(cachedOrders);
@@ -1432,11 +1658,32 @@ async function loadOrders() {
 }
 
 function filteredOrders(orders) {
-  if (!isChef() || kitchenFilter === 'all') return orders;
-  if (kitchenFilter === 'active') {
-    return orders.filter(o => ['pending', 'cooking', 'ready'].includes(normalizeStatus(o.status)));
+  let list = Array.isArray(orders) ? orders.slice() : [];
+  if (kitchenFilter && kitchenFilter !== 'all') {
+    if (kitchenFilter === 'active') {
+      list = list.filter(o => ['pending', 'cooking', 'ready'].includes(normalizeStatus(o.status)));
+    } else if (kitchenFilter === 'cancelled' || kitchenFilter === 'canceled') {
+      list = list.filter(o => {
+        const ns = normalizeStatus(o.status);
+        return ns === 'cancelled' || ns === 'canceled';
+      });
+    } else {
+      list = list.filter(o => normalizeStatus(o.status) === kitchenFilter);
+    }
   }
-  return orders.filter(o => normalizeStatus(o.status) === kitchenFilter);
+  if (orderDateFilter && orderDateFilter !== 'all') {
+    list = list.filter(o => orderMatchesDateFilter(o, orderDateFilter));
+  }
+  if (orderSearchKeyword) {
+    list = list.filter(o => orderMatchesSearch(o, orderSearchKeyword));
+  }
+  return list;
+}
+
+function hasActiveOrderFilters() {
+  return (kitchenFilter && kitchenFilter !== 'all') ||
+    (orderDateFilter && orderDateFilter !== 'all') ||
+    !!orderSearchKeyword;
 }
 
 
@@ -1599,8 +1846,18 @@ function orderProgressHtml(status) {
 }
 function renderOrders(orders) {
   const box = document.getElementById('orderList');
-  const list = filteredOrders(orders);
+  const source = Array.isArray(orders) ? orders : [];
+  const list = filteredOrders(source);
+  updateOrderCountHint(source.length, list.length);
   if (!list.length) {
+    if (source.length && hasActiveOrderFilters()) {
+      box.innerHTML = emptyHtml(
+        '🔎',
+        '没有符合条件的订单',
+        '试试调整状态、日期或搜索关键词'
+      );
+      return;
+    }
     box.innerHTML = emptyHtml(
       '📝',
       isChef() ? '暂无订单' : '暂无订单',
@@ -1612,7 +1869,8 @@ function renderOrders(orders) {
   box.innerHTML = list.map(o => {
     const ns = normalizeStatus(o.status);
     const st = statusLabel(o.status);
-    const time = o.createdAt ? new Date(o.createdAt).toLocaleString('zh-CN') : '-';
+    const created = parseOrderCreatedDate(orderCreatedRaw(o));
+    const time = created ? created.toLocaleString('zh-CN') : '-';
     let actions = '<button type="button" class="btn btn-ghost" onclick="viewOrder(' + o.id + ')">详情</button>';
     if (canReorderOrder(o)) {
       actions += '<button type="button" class="btn btn-primary" onclick="reorderOrder(' + o.id + ')">再来一单</button>';
