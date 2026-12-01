@@ -113,6 +113,7 @@
           document.body.classList.toggle('is-chef', this.isChef());
           try { LovePage.startHeartbeat(); } catch (e) {}
           try { LovePage.bindLocationReport(); LovePage.reportLocation({ force: false }); } catch (e) {}
+          try { LovePage.checkFedInbox(); } catch (e) {}
           return this.currentUser;
         }
       } catch (e) {}
@@ -120,12 +121,15 @@
       return null;
     },
 
-    requireChef: async function () {
+    requireChef: async function (opts) {
+      opts = opts || {};
       const u = await this.requireAuth();
       if (!u) return null;
       if (!this.isChef()) {
-        this.toast('仅做餐方可访问');
-        setTimeout(() => { location.replace('/?denied=chef'); }, 600);
+        const msg = opts.message || '仅做餐方可访问';
+        const denied = opts.denied || 'chef';
+        this.toast(msg);
+        setTimeout(() => { location.replace('/?denied=' + encodeURIComponent(denied)); }, 600);
         return null;
       }
       return u;
@@ -153,6 +157,10 @@
       };
       ping();
       this._hbTimer = setInterval(ping, 30000);
+      if (this._playInviteTimer) clearInterval(this._playInviteTimer);
+      this._playInviteTimer = setInterval(function () {
+        try { LovePage.checkPlayInvites({ fromPoll: true }); } catch (e) {}
+      }, 20000);
     },
     stopHeartbeat: function () {
       if (this._hbTimer) { clearInterval(this._hbTimer); this._hbTimer = null; }
@@ -202,7 +210,7 @@
       document.body.classList.add('love-sub');
       if (this._ready) return this._ready;
       this._ready = (async () => {
-        const u = opts.chefOnly ? await this.requireChef() : await this.requireAuth();
+        const u = opts.chefOnly ? await this.requireChef(opts) : await this.requireAuth();
         return u;
       })();
       return this._ready;
@@ -783,9 +791,619 @@ _dialogState: null,
       }).join('');
       return '<ol class="order-progress" aria-label="订单进度">' + items + '</ol>';
     },
+    enhanceSelects: function (root) {
+      const scope = (root && root.querySelectorAll) ? root : document;
+      const self = this;
+      scope.querySelectorAll('select').forEach(function (sel) { self.enhanceSelect(sel); });
+    },
+
+    enhanceSelect: function (select) {
+      if (!select || select.dataset.lpEnhanced === '1') return;
+      if (select.multiple || Number(select.getAttribute('size') || 0) > 1) return;
+      select.dataset.lpEnhanced = '1';
+
+      const wrap = document.createElement('div');
+      wrap.className = 'lp-select';
+      if (select.parentNode) {
+        select.parentNode.insertBefore(wrap, select);
+      }
+      wrap.appendChild(select);
+      select.classList.add('lp-select-native');
+      select.tabIndex = -1;
+      select.setAttribute('aria-hidden', 'true');
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'lp-select-trigger';
+      const labelEl = document.createElement('span');
+      labelEl.className = 'lp-select-label';
+      const caret = document.createElement('span');
+      caret.className = 'lp-select-caret';
+      caret.setAttribute('aria-hidden', 'true');
+      btn.appendChild(labelEl);
+      btn.appendChild(caret);
+      wrap.appendChild(btn);
+
+      const titleOf = function () {
+        const aria = (select.getAttribute('aria-label') || '').trim();
+        if (aria) return aria;
+        if (select.id) {
+          const lab = document.querySelector('label[for="' + select.id + '"]');
+          if (lab && lab.textContent) return lab.textContent.trim();
+        }
+        const field = select.closest('.lp-field');
+        const fieldLab = field && field.querySelector('label');
+        if (fieldLab && fieldLab.textContent) return fieldLab.textContent.trim();
+        return '请选择';
+      };
+
+      const sync = function () {
+        const opt = select.options[select.selectedIndex];
+        labelEl.textContent = opt ? String(opt.textContent || opt.value || '请选择') : '请选择';
+        btn.disabled = !!select.disabled;
+        wrap.classList.toggle('is-disabled', !!select.disabled);
+        btn.setAttribute('aria-label', titleOf());
+        btn.setAttribute('aria-haspopup', 'listbox');
+        btn.setAttribute('aria-expanded', wrap.classList.contains('is-open') ? 'true' : 'false');
+      };
+      sync();
+      wrap._lpSync = sync;
+
+      try {
+        const desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+        if (desc && desc.get && desc.set) {
+          Object.defineProperty(select, 'value', {
+            get: function () { return desc.get.call(this); },
+            set: function (v) { desc.set.call(this, v); sync(); },
+            configurable: true
+          });
+        }
+      } catch (e) {}
+
+      select.addEventListener('change', sync);
+      const mo = new MutationObserver(sync);
+      mo.observe(select, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['disabled', 'value']
+      });
+
+      const self = this;
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (select.disabled) return;
+        self.openSelectSheet(select, btn, wrap, titleOf());
+      });
+    },
+
+    closeSelectSheet: function () {
+      const mask = document.getElementById('lpSelectMask');
+      if (!mask) return;
+      const wrap = mask._lpWrap;
+      if (wrap) {
+        wrap.classList.remove('is-open');
+        const btn = wrap.querySelector('.lp-select-trigger');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+      }
+      if (mask._lpKey) {
+        document.removeEventListener('keydown', mask._lpKey);
+      }
+      if (mask.parentNode) mask.parentNode.removeChild(mask);
+    },
+
+    openSelectSheet: function (select, btn, wrap, title) {
+      this.closeSelectSheet();
+      wrap.classList.add('is-open');
+      if (btn) btn.setAttribute('aria-expanded', 'true');
+      if (typeof wrap._lpSync === 'function') wrap._lpSync();
+
+      const mask = document.createElement('div');
+      mask.id = 'lpSelectMask';
+      mask.className = 'lp-select-mask';
+      mask._lpWrap = wrap;
+
+      const sheet = document.createElement('div');
+      sheet.className = 'lp-select-sheet';
+      sheet.setAttribute('role', 'dialog');
+      sheet.setAttribute('aria-modal', 'true');
+
+      const handle = document.createElement('div');
+      handle.className = 'handle';
+      handle.setAttribute('aria-hidden', 'true');
+      sheet.appendChild(handle);
+
+      const hd = document.createElement('div');
+      hd.className = 'hd';
+      const hdTitle = document.createElement('span');
+      hdTitle.textContent = title || '请选择';
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'x';
+      closeBtn.setAttribute('aria-label', '关闭');
+      closeBtn.textContent = '×';
+      hd.appendChild(hdTitle);
+      hd.appendChild(closeBtn);
+      sheet.appendChild(hd);
+
+      const list = document.createElement('div');
+      list.className = 'lp-select-options';
+      list.setAttribute('role', 'listbox');
+      const opts = Array.from(select.options || []);
+      opts.forEach(function (opt, idx) {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'lp-select-option' + (opt.selected ? ' is-selected' : '') + (opt.disabled ? ' is-disabled' : '');
+        item.setAttribute('role', 'option');
+        item.setAttribute('aria-selected', opt.selected ? 'true' : 'false');
+        const text = document.createElement('span');
+        text.textContent = String(opt.textContent || opt.value || '');
+        const check = document.createElement('span');
+        check.className = 'lp-select-check';
+        check.setAttribute('aria-hidden', 'true');
+        check.textContent = opt.selected ? '✓' : '';
+        item.appendChild(text);
+        item.appendChild(check);
+        if (opt.disabled) item.disabled = true;
+        item.addEventListener('click', function () {
+          if (opt.disabled) return;
+          const value = opt.value;
+          if (select.value !== value) {
+            select.value = value;
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+          } else if (typeof wrap._lpSync === 'function') {
+            wrap._lpSync();
+          }
+          LovePage.closeSelectSheet();
+        });
+        list.appendChild(item);
+        item._lpIndex = idx;
+      });
+      sheet.appendChild(list);
+
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'lp-select-cancel';
+      cancel.textContent = '取消';
+      sheet.appendChild(cancel);
+
+      mask.appendChild(sheet);
+      document.body.appendChild(mask);
+
+      const selected = list.querySelector('.is-selected');
+      if (selected && selected.scrollIntoView) {
+        try { selected.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+      }
+
+      const onKey = function (ev) {
+        if (ev.key === 'Escape') {
+          ev.preventDefault();
+          LovePage.closeSelectSheet();
+        }
+      };
+      mask._lpKey = onKey;
+      document.addEventListener('keydown', onKey);
+      mask.addEventListener('click', function (ev) {
+        if (ev.target === mask) LovePage.closeSelectSheet();
+      });
+      closeBtn.addEventListener('click', function () { LovePage.closeSelectSheet(); });
+      cancel.addEventListener('click', function () { LovePage.closeSelectSheet(); });
+    },
+
+    /** 打开 App 时检查是否被对方喂了一口，同一条记录只弹一次。 */
+    _fedInboxBusy: false,
+    _fedInboxRecord: null,
+    checkFedInbox: function () {
+      const self = this;
+      if (self._fedInboxBusy) return Promise.resolve(null);
+      self._fedInboxBusy = true;
+      return (async function () {
+        try {
+          const r = await self.api('/api/feeding-game/unread');
+          const d = (r && r.code === 200 && r.data) ? r.data : null;
+          const rec = d && (d.record || (Array.isArray(d.items) && d.items[0]));
+          if (!rec || !rec.id) {
+            self._fedInboxBusy = false;
+            try { self.checkPlayInvites(); } catch (e) {}
+            return null;
+          }
+          self.ensureFedInboxUi();
+          try {
+            await self.api('/api/feeding-game/ack', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: rec.id })
+            });
+          } catch (e) {}
+          self.showFedInbox(rec);
+          return rec;
+        } catch (e) {
+          self._fedInboxBusy = false;
+          return null;
+        }
+      })();
+    },
+    ensureFedInboxUi: function () {
+      if (document.getElementById('fedInboxStyle')) return;
+      const css = document.createElement('style');
+      css.id = 'fedInboxStyle';
+      css.textContent = [
+        '#fedInboxMask{z-index:80}',
+        '.fed-inbox-stage{position:relative;height:168px;margin:4px 0 8px;border-radius:18px;overflow:hidden;',
+        'background:linear-gradient(180deg,#FFF7F9,#FCE8EE 62%,#F7F4F5);border:1px solid var(--rose-line,#F3D5DC)}',
+        '.fed-mouth{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);font-size:64px;line-height:1;z-index:2;',
+        'filter:drop-shadow(0 4px 6px rgba(180,40,70,.12))}',
+        '.fed-mouth.open{transform:translateX(-50%) scale(1.18)}',
+        '.fed-mouth.yum{animation:fedYum .45s ease}',
+        '.fed-food{position:absolute;left:50%;top:10px;transform:translateX(-50%);font-size:36px;z-index:3;line-height:1}',
+        '.fed-inbox-stage.play .fed-food{animation:fedFly .75s cubic-bezier(.2,.75,.25,1) forwards}',
+        '.fed-crumb{position:absolute;left:50%;top:58%;font-size:12px;z-index:4;pointer-events:none;opacity:0}',
+        '.fed-inbox-stage.play .fed-crumb{animation:fedCrumb .7s ease-out forwards}',
+        '.fed-inbox-title{font-size:18px;font-weight:800;margin:8px 0 4px}',
+        '.fed-inbox-msg{color:var(--muted,#6b6466);font-size:13px;line-height:1.5;margin-bottom:14px;white-space:pre-line}',
+        '@keyframes fedFly{0%{transform:translate(-50%,0) rotate(-18deg) scale(1);opacity:1}',
+        '62%{transform:translate(-50%,78px) rotate(12deg) scale(.7);opacity:1}',
+        '100%{transform:translate(-50%,102px) rotate(0) scale(.2);opacity:0}}',
+        '@keyframes fedYum{0%{transform:translateX(-50%) scale(1)}40%{transform:translateX(-50%) scale(1.26) rotate(-7deg)}100%{transform:translateX(-50%) scale(1)}}',
+        '@keyframes fedCrumb{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(var(--cx),var(--cy)) rotate(var(--cr))}}',
+        '@media (prefers-reduced-motion: reduce){',
+        '.fed-inbox-stage.play .fed-food,.fed-mouth.yum,.fed-inbox-stage.play .fed-crumb{animation:none !important}',
+        '.fed-inbox-stage.reduce .fed-food{top:auto;bottom:46px;opacity:1;transform:translateX(-50%) scale(.85)}',
+        '.fed-mouth.open{transform:translateX(-50%)}',
+        '}'
+      ].join('\n');
+      document.head.appendChild(css);
+      const mask = document.createElement('div');
+      mask.className = 'lp-modal-mask';
+      mask.id = 'fedInboxMask';
+      mask.setAttribute('role', 'dialog');
+      mask.setAttribute('aria-label', '被喂了一口');
+      mask.innerHTML = [
+        '<div class="lp-modal" onclick="event.stopPropagation()">',
+        '<div class="handle"></div>',
+        '<div style="text-align:center;padding:4px 0 0">',
+        '<div class="fed-inbox-stage" id="fedInboxStage">',
+        '<div class="fed-food" id="fedInboxFood" aria-hidden="true">🍜</div>',
+        '<div class="fed-mouth" id="fedInboxMouth" aria-hidden="true">😋</div>',
+        '</div>',
+        '<div class="fed-inbox-title" id="fedInboxTitle">被喂了一口</div>',
+        '<div class="fed-inbox-msg" id="fedInboxMsg"></div>',
+        '</div>',
+        '<button class="lp-btn block" type="button" id="fedInboxBackBtn">一键回喂</button>',
+        '<button class="lp-btn block ghost" type="button" id="fedInboxCloseBtn" style="margin-top:8px">关掉</button>',
+        '</div>'
+      ].join('');
+      document.body.appendChild(mask);
+      mask.addEventListener('click', function (ev) {
+        if (ev.target === mask) LovePage.closeFedInbox();
+      });
+      document.getElementById('fedInboxCloseBtn').addEventListener('click', function () {
+        LovePage.closeFedInbox();
+      });
+      document.getElementById('fedInboxBackBtn').addEventListener('click', function () {
+        LovePage.replyFedInbox();
+      });
+    },
+    showFedInbox: function (rec) {
+      const self = this;
+      self.ensureFedInboxUi();
+      self._fedInboxRecord = rec || null;
+      const mask = document.getElementById('fedInboxMask');
+      const stage = document.getElementById('fedInboxStage');
+      const mouth = document.getElementById('fedInboxMouth');
+      const food = document.getElementById('fedInboxFood');
+      const title = document.getElementById('fedInboxTitle');
+      const msg = document.getElementById('fedInboxMsg');
+      const backBtn = document.getElementById('fedInboxBackBtn');
+      const foods = ['🍓','🍰','🍩','🥟','🍜','🍙','🍪','🍎','🍇','🍦'];
+      const foodIcon = foods[Math.floor(Math.random() * foods.length)];
+      const feeder = (rec && (rec.feederNickname || rec.feederName)) || '对方';
+      const score = rec && rec.score != null ? rec.score : 0;
+      const bites = rec && (rec.foodCount != null ? rec.foodCount : rec.eaten);
+      title.textContent = '被喂了一口';
+      let line = feeder + ' 喂了你一口';
+      if (score != null) line += ' · 得分 ' + score;
+      if (bites != null && bites !== '') line += ' · 喂到 ' + bites;
+      msg.textContent = line;
+      if (backBtn) {
+        backBtn.disabled = false;
+        backBtn.textContent = '一键回喂';
+      }
+      // clear old crumbs
+      stage.querySelectorAll('.fed-crumb').forEach(function (n) { n.remove(); });
+      stage.classList.remove('play','reduce');
+      food.textContent = foodIcon;
+      food.removeAttribute('style');
+      const reduce = self.prefersReducedMotion && self.prefersReducedMotion();
+      if (reduce) {
+        stage.classList.add('reduce');
+        mouth.textContent = '😋';
+        mouth.classList.remove('open','yum');
+      } else {
+        mouth.textContent = '😌';
+        mouth.classList.remove('open','yum');
+        for (let i = 0; i < 7; i++) {
+          const c = document.createElement('span');
+          c.className = 'fed-crumb';
+          c.textContent = i % 2 ? '✨' : '🍪';
+          c.style.setProperty('--cx', (Math.random() * 90 - 45) + 'px');
+          c.style.setProperty('--cy', (18 + Math.random() * 46) + 'px');
+          c.style.setProperty('--cr', (Math.random() * 240 - 120) + 'deg');
+          c.style.animationDelay = (280 + i * 40) + 'ms';
+          stage.appendChild(c);
+        }
+        void stage.offsetWidth;
+        stage.classList.add('play');
+        setTimeout(function () {
+          mouth.textContent = '😮';
+          mouth.classList.add('open');
+        }, 280);
+        setTimeout(function () {
+          mouth.textContent = '😋';
+          mouth.classList.remove('open');
+          mouth.classList.add('yum');
+          if (self.burstFx) self.burstFx(mouth, ['💕','✨','🍽']);
+        }, 720);
+      }
+      mask.classList.add('show');
+    },
+    closeFedInbox: function (opts) {
+      opts = opts || {};
+      const mask = document.getElementById('fedInboxMask');
+      if (mask) mask.classList.remove('show');
+      const mouth = document.getElementById('fedInboxMouth');
+      if (mouth) mouth.classList.remove('open','yum');
+      const rec = this._fedInboxRecord;
+      this._fedInboxRecord = null;
+      this._fedInboxBusy = false;
+      try {
+        document.dispatchEvent(new CustomEvent('love-fed-inbox', {
+          detail: { action: opts.action || 'close', record: rec }
+        }));
+      } catch (e) {}
+      // 若还有下一口服一下再弹
+      if (!opts.skipNext) {
+        const self = this;
+        setTimeout(function () { try { self.checkFedInbox(); } catch (e) {} }, 280);
+      }
+    },
+    /** 口味 / 出题邀请：打开 App 或轮询时弹出，同一条只提示一次。 */
+    _playInviteBusy: false,
+    checkPlayInvites: function (opts) {
+      const self = this;
+      if (self._fedInboxBusy || self._playInviteBusy) return Promise.resolve(null);
+      const fed = document.getElementById('fedInboxMask');
+      if (fed && fed.classList.contains('show')) return Promise.resolve(null);
+      const play = document.getElementById('playInviteMask');
+      if (play && play.classList.contains('show')) return Promise.resolve(null);
+      const path = (location.pathname || '').replace(/\/+$/, '') || '/';
+      self._playInviteBusy = true;
+      return (async function () {
+        try {
+          if (path !== '/taste') {
+            const tr = await self.api('/api/taste/pending-invite');
+            const td = (tr && tr.code === 200) ? tr.data : null;
+            if (td && td.hasInvite) {
+              try {
+                await self.api('/api/taste/ack-invite', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: '{}'
+                });
+              } catch (e) {}
+              self.showPlayInvite(td);
+              return td;
+            }
+          }
+          if (path !== '/quiz') {
+            const qr = await self.api('/api/quiz/pending-invite');
+            const qd = (qr && qr.code === 200) ? qr.data : null;
+            if (qd && qd.hasInvite) {
+              try {
+                await self.api('/api/quiz/ack-invite', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ id: qd.id })
+                });
+              } catch (e) {}
+              self.showPlayInvite(qd);
+              return qd;
+            }
+          }
+          self._playInviteBusy = false;
+          return null;
+        } catch (e) {
+          self._playInviteBusy = false;
+          return null;
+        }
+      })();
+    },
+    ensurePlayInviteUi: function () {
+      if (document.getElementById('playInviteMask')) return;
+      if (!document.getElementById('playInviteStyle')) {
+        const css = document.createElement('style');
+        css.id = 'playInviteStyle';
+        css.textContent = [
+          '#playInviteMask{z-index:90;align-items:center;justify-content:center;',
+          'background:rgba(44,41,42,.58);padding:20px 16px calc(20px + var(--safe-bottom,0px))}',
+          '#playInviteMask .play-invite-card{width:100%;max-width:360px;position:relative;overflow:hidden;text-align:center;',
+          'background:linear-gradient(180deg,#fff 0%,#FFF7F9 58%,#FCE8EE 100%);border:1px solid var(--rose-line,#F3D5DC);',
+          'border-radius:24px;padding:20px 18px 16px;box-shadow:0 18px 40px rgba(180,40,70,.22);',
+          'animation:playInvitePop .45s cubic-bezier(.2,1.1,.32,1) both}',
+          '#playInviteMask .play-invite-stage{position:relative;height:176px;margin:0 0 12px;border-radius:18px;overflow:hidden;',
+          'background:radial-gradient(circle at 50% 28%,#fff 0%,#FFE6EE 58%,#F8D5DE 100%);border:1px solid #F3D5DC}',
+          '#playInviteMask .pi-glow{position:absolute;left:50%;top:42%;width:160px;height:160px;margin:-80px 0 0 -80px;border-radius:50%;',
+          'background:radial-gradient(circle,rgba(255,255,255,.95) 0%,rgba(232,90,122,.2) 55%,transparent 70%);',
+          'animation:piPulse 1.6s ease-in-out infinite}',
+          '#playInviteMask .pi-spark{position:absolute;font-size:14px;line-height:1;opacity:0;animation:piSpark 1.4s ease-in-out infinite}',
+          '#playInviteMask .pi-hero{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font-size:64px;line-height:1;z-index:2;',
+          'filter:drop-shadow(0 8px 10px rgba(180,40,70,.18));animation:piHeroIn .7s cubic-bezier(.2,1.2,.32,1) both}',
+          '#playInviteMask .pi-orbit{position:absolute;left:50%;top:68%;display:flex;gap:8px;transform:translateX(-50%);z-index:3}',
+          '#playInviteMask .pi-chip{background:#fff;border:1px solid #F3D5DC;border-radius:999px;padding:5px 9px;font-size:12px;font-weight:800;',
+          'white-space:nowrap;box-shadow:0 4px 10px rgba(180,40,70,.1);animation:piChipIn .5s ease both}',
+          '#playInviteMask .pi-opt{width:36px;height:36px;border-radius:12px;background:#fff;border:1px solid #F3D5DC;display:flex;',
+          'align-items:center;justify-content:center;font-weight:800;font-size:14px;color:#E85A7A;',
+          'box-shadow:0 4px 10px rgba(180,40,70,.1);animation:piChipIn .5s ease both}',
+          '#playInviteMask .pi-ribbon{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:4;background:#E85A7A;color:#fff;',
+          'font-size:11px;font-weight:800;letter-spacing:.08em;border-radius:999px;padding:3px 10px}',
+          '#playInviteMask .play-invite-title{font-size:20px;font-weight:800;margin:4px 0 6px}',
+          '#playInviteMask .play-invite-msg{color:var(--muted,#6b6466);font-size:13px;line-height:1.55;margin-bottom:14px;white-space:pre-line}',
+          '@keyframes playInvitePop{0%{transform:scale(.82) translateY(18px);opacity:0}100%{transform:scale(1) translateY(0);opacity:1}}',
+          '@keyframes piHeroIn{0%{transform:translate(-50%,-70%) scale(.3) rotate(-18deg);opacity:0}',
+          '70%{transform:translate(-50%,-46%) scale(1.12) rotate(6deg);opacity:1}',
+          '100%{transform:translate(-50%,-50%) scale(1) rotate(0);opacity:1}}',
+          '@keyframes piPulse{0%,100%{transform:scale(.9);opacity:.7}50%{transform:scale(1.15);opacity:1}}',
+          '@keyframes piSpark{0%,100%{opacity:0;transform:translateY(8px) scale(.6)}40%{opacity:1;transform:translateY(-4px) scale(1)}}',
+          '@keyframes piChipIn{0%{opacity:0;transform:translateY(16px) scale(.8)}100%{opacity:1;transform:translateY(0) scale(1)}}',
+          '@media (prefers-reduced-motion: reduce){',
+          '#playInviteMask .play-invite-card,#playInviteMask .pi-hero,#playInviteMask .pi-glow,#playInviteMask .pi-spark,',
+          '#playInviteMask .pi-chip,#playInviteMask .pi-opt{animation:none !important}',
+          '#playInviteMask .pi-hero{transform:translate(-50%,-50%)}',
+          '#playInviteMask .pi-spark{opacity:.7}',
+          '}'
+        ].join('\n');
+        document.head.appendChild(css);
+      }
+      const mask = document.createElement('div');
+      mask.className = 'lp-modal-mask';
+      mask.id = 'playInviteMask';
+      mask.setAttribute('role', 'dialog');
+      mask.setAttribute('aria-label', '玩法邀请');
+      mask.innerHTML = [
+        '<div class="play-invite-card" onclick="event.stopPropagation()">',
+        '<div class="play-invite-stage" id="playInviteStage" aria-hidden="true"></div>',
+        '<div class="play-invite-title" id="playInviteTitle">邀请</div>',
+        '<div class="play-invite-msg" id="playInviteMsg"></div>',
+        '<button class="lp-btn block" type="button" id="playInviteGoBtn">去看看</button>',
+        '<button class="lp-btn block ghost" type="button" id="playInviteCloseBtn" style="margin-top:8px">关掉</button>',
+        '</div>'
+      ].join('');
+      document.body.appendChild(mask);
+      mask.addEventListener('click', function (ev) {
+        if (ev.target === mask) LovePage.closePlayInvite();
+      });
+      document.getElementById('playInviteCloseBtn').addEventListener('click', function () {
+        LovePage.closePlayInvite();
+      });
+      document.getElementById('playInviteGoBtn').addEventListener('click', function () {
+        const inv = LovePage._playInvite || {};
+        const jump = inv.jumpPath || (inv.type === 'quiz' ? '/quiz' : '/taste');
+        LovePage.closePlayInvite({ skipNext: true });
+        location.href = jump;
+      });
+    },
+    fillPlayInviteStage: function (isQuiz) {
+      const stage = document.getElementById('playInviteStage');
+      if (!stage) return;
+      const sparks = isQuiz
+        ? [[12, 16, '✨', 0], [78, 18, '💕', 180], [16, 72, '✦', 90], [84, 68, '✨', 280], [8, 42, '✏️', 220], [88, 40, '❓', 60]]
+        : [[12, 16, '✨', 0], [78, 18, '💕', 180], [16, 72, '✦', 90], [84, 68, '✨', 280], [8, 42, '🍓', 220], [88, 40, '💫', 60]];
+      const sparkHtml = sparks.map(function (s) {
+        return '<span class="pi-spark" style="left:' + s[0] + '%;top:' + s[1] + '%;animation-delay:' + s[3] + 'ms">' + s[2] + '</span>';
+      }).join('');
+      let orbit;
+      if (isQuiz) {
+        orbit = ['A', 'B', 'C', 'D'].map(function (k, i) {
+          return '<span class="pi-opt" style="animation-delay:' + (220 + i * 80) + 'ms">' + k + '</span>';
+        }).join('');
+      } else {
+        const chips = [['🍮', '偏甜'], ['🧂', '偏咸'], ['🥬', '清淡']];
+        orbit = chips.map(function (c, i) {
+          return '<span class="pi-chip" style="animation-delay:' + (220 + i * 80) + 'ms">' + c[0] + ' ' + c[1] + '</span>';
+        }).join('');
+      }
+      stage.innerHTML =
+        '<div class="pi-ribbon">' + (isQuiz ? '来答题' : '来选口味') + '</div>' +
+        '<div class="pi-glow"></div>' + sparkHtml +
+        '<div class="pi-hero">' + (isQuiz ? '❓' : '🍜') + '</div>' +
+        '<div class="pi-orbit">' + orbit + '</div>';
+    },
+    showPlayInvite: function (inv) {
+      const self = this;
+      self.ensurePlayInviteUi();
+      self._playInvite = inv || {};
+      const title = document.getElementById('playInviteTitle');
+      const msg = document.getElementById('playInviteMsg');
+      const go = document.getElementById('playInviteGoBtn');
+      const isQuiz = !!(inv && inv.type === 'quiz');
+      title.textContent = (inv && inv.title) || (isQuiz ? '答题邀请' : '今日口味邀请');
+      msg.textContent = (inv && inv.message) || (isQuiz ? '对方出了一题，来答一下' : '对方选了今日口味，也来选一个');
+      if (go) go.textContent = isQuiz ? '去答题' : '去选口味';
+      self.fillPlayInviteStage(isQuiz);
+      const mask = document.getElementById('playInviteMask');
+      const card = mask.querySelector('.play-invite-card');
+      mask.classList.remove('show');
+      if (card) {
+        card.style.animation = 'none';
+        void card.offsetWidth;
+        card.style.animation = '';
+      }
+      mask.classList.add('show');
+      if (self.burstFx) {
+        self.burstFx(document.getElementById('playInviteStage'), isQuiz ? ['❓', '✨', '✏️', '💕'] : ['🍜', '✨', '💕', '🍮']);
+      }
+    },
+    closePlayInvite: function (opts) {
+      opts = opts || {};
+      const mask = document.getElementById('playInviteMask');
+      if (mask) mask.classList.remove('show');
+      this._playInvite = null;
+      this._playInviteBusy = false;
+      if (opts.skipNext) return;
+      const self = this;
+      setTimeout(function () { try { self.checkPlayInvites(); } catch (e) {} }, 280);
+    },
+    replyFedInbox: async function () {
+      const self = this;
+      const btn = document.getElementById('fedInboxBackBtn');
+      if (btn) { btn.disabled = true; btn.textContent = '回喂中…'; }
+      const uid = self.getUserId && self.getUserId();
+      try {
+        const r = await self.api('/api/feeding-game/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId: uid, quickFeed: true })
+        });
+        if (r && r.code === 200) {
+          const d = r.data || {};
+          const name = d.targetNickname || '对方';
+          const score = d.score != null ? d.score : '';
+          self.toast(r.message ? (r.message + (score !== '' ? (' · 得分 ' + score) : '')) : ('已回喂' + name));
+          self.closeFedInbox({ action: 'replied', skipNext: false });
+        } else {
+          self.toast((r && r.message) || '回喂失败');
+          if (btn) { btn.disabled = false; btn.textContent = '一键回喂'; }
+        }
+      } catch (e) {
+        self.toast('网络错误');
+        if (btn) { btn.disabled = false; btn.textContent = '一键回喂'; }
+      }
+    },
   };
 
   global.LovePage = LovePage;
+
+  function bootLoveSelects() {
+    try { LovePage.enhanceSelects(document); } catch (e) {}
+    if (window.__lpSelectObs) return;
+    window.__lpSelectObs = new MutationObserver(function (mutations) {
+      mutations.forEach(function (m) {
+        m.addedNodes.forEach(function (n) {
+          if (!n || n.nodeType !== 1) return;
+          if (n.tagName === 'SELECT') LovePage.enhanceSelect(n);
+          else if (n.querySelectorAll) n.querySelectorAll('select').forEach(function (s) { LovePage.enhanceSelect(s); });
+        });
+      });
+    });
+    window.__lpSelectObs.observe(document.documentElement, { childList: true, subtree: true });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootLoveSelects);
+  } else {
+    bootLoveSelects();
+  }
+
   // aliases used by older page scripts
   global.showNotification = function (msg) { LovePage.toast(msg); };
   global.toast = function (msg, ms) { LovePage.toast(msg, ms); };

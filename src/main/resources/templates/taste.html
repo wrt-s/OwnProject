@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#FCE8EE">
+<title>今日口味 · 布布大厨</title>
+<link rel="stylesheet" href="/css/love.css?v=bubu-ui3">
+<style>
+.taste-grid{display:grid;grid-template-columns:1fr;gap:10px;margin:8px 0 14px}
+.taste-btn{appearance:none;border:1px solid var(--rose-line,#F3D5DC);background:#fff;border-radius:16px;padding:16px 14px;text-align:left;display:flex;align-items:center;gap:12px;font:inherit;color:inherit}
+.taste-btn .ico{font-size:28px;line-height:1;width:40px;text-align:center}
+.taste-btn .name{font-size:17px;font-weight:800}
+.taste-btn .desc{font-size:12px;color:var(--muted,#6b6466);margin-top:2px}
+.taste-btn.is-mine{border-color:#E85A7A;background:#FFF4F7;box-shadow:0 0 0 2px rgba(232,90,122,.15)}
+.taste-btn.is-partner{border-style:dashed}
+.taste-btn:disabled{opacity:.85}
+.taste-status{line-height:1.6;font-size:14px;color:#2C292A;white-space:pre-line}
+.taste-reveal{display:flex;gap:8px;margin-top:12px}
+.taste-chip{flex:1;background:#FFF7F9;border:1px solid var(--rose-line,#F3D5DC);border-radius:14px;padding:12px;text-align:center}
+.taste-chip .lab{font-size:12px;color:var(--muted,#6b6466)}
+.taste-chip .val{font-size:18px;font-weight:800;margin-top:4px}
+.taste-chip.match{background:#F3FFF6;border-color:#B7E4C7}
+@media (prefers-reduced-motion: reduce){.taste-btn{transition:none}}
+</style>
+</head>
+<body>
+<div class="app subpage">
+  <header class="sub-header">
+    <button type="button" class="back-btn" onclick="LovePage.back()" aria-label="返回">‹</button>
+    <div class="sub-title">今日口味</div>
+  </header>
+  <main class="sub-body">
+    <div class="lp-hero">
+      <div class="emoji">🍜</div>
+      <div class="desc">你们各选一个今晚的口味，选完会通知对方。双方都选完才揭晓；选得一样，当天点单页会置顶对应口味的菜。</div>
+    </div>
+    <div class="lp-card">
+      <h3>选一个口味</h3>
+      <div id="tasteMsg" class="taste-status">加载中…</div>
+      <div class="taste-grid" id="tasteGrid"></div>
+      <div id="tasteReveal" class="taste-reveal" hidden></div>
+      <div id="tasteActions" style="margin-top:12px" hidden></div>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/js/love-page.js?v=bubu-ui6"></script>
+<script>
+const ICONS = { '偏甜': '🍮', '偏咸': '🧂', '清淡': '🥬' };
+const DESCS = { '偏甜': '甜一点更治愈', '偏咸': '咸香才过瘾', '清淡': '清爽好消化' };
+
+(async function () {
+  const u = await LovePage.ready({ chefOnly: false });
+  if (!u) return;
+  await reload();
+})();
+
+async function reload() {
+  try {
+    const r = await LovePage.api('/api/taste/today');
+    if (!r || r.code !== 200) {
+      document.getElementById('tasteMsg').textContent = (r && r.message) || '加载失败';
+      return;
+    }
+    render(r.data || {});
+  } catch (e) {
+    document.getElementById('tasteMsg').textContent = '网络错误';
+  }
+}
+
+function render(d) {
+  const msg = document.getElementById('tasteMsg');
+  const grid = document.getElementById('tasteGrid');
+  const reveal = document.getElementById('tasteReveal');
+  msg.textContent = d.message || '';
+  const locked = !!d.mySubmitted || d.status === 'no_partner';
+  const choices = d.choices || ['偏甜', '偏咸', '清淡'];
+  grid.innerHTML = choices.map(function (t) {
+    let cls = 'taste-btn';
+    if (d.myTaste === t) cls += ' is-mine';
+    if (d.revealed && d.partnerTaste === t) cls += ' is-partner';
+    return '<button type="button" class="' + cls + '" data-taste="' + LovePage.escapeHtml(t) + '"' +
+      (locked ? ' disabled' : '') + '>' +
+      '<div class="ico" aria-hidden="true">' + (ICONS[t] || '🍽') + '</div>' +
+      '<div><div class="name">' + LovePage.escapeHtml(t) + '</div>' +
+      '<div class="desc">' + LovePage.escapeHtml(DESCS[t] || '') + '</div></div></button>';
+  }).join('');
+  grid.querySelectorAll('.taste-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () { submitTaste(btn.getAttribute('data-taste')); });
+  });
+  if (d.revealed) {
+    const partnerName = (d.partner && d.partner.nickname) || '对方';
+    const match = !!d.matched;
+    reveal.hidden = false;
+    reveal.innerHTML =
+      '<div class="taste-chip' + (match ? ' match' : '') + '"><div class="lab">你选了</div><div class="val">' +
+      LovePage.escapeHtml(d.myTaste || '-') + '</div></div>' +
+      '<div class="taste-chip' + (match ? ' match' : '') + '"><div class="lab">' + LovePage.escapeHtml(partnerName) +
+      ' 选了</div><div class="val">' + LovePage.escapeHtml(d.partnerTaste || '-') + '</div></div>';
+  } else {
+    reveal.hidden = true;
+    reveal.innerHTML = '';
+  }
+  const actions = document.getElementById('tasteActions');
+  if (d.canRemind) {
+    actions.hidden = false;
+    actions.innerHTML = '<button class="lp-btn block" type="button" id="tasteRemindBtn">再次提醒对方</button>';
+    document.getElementById('tasteRemindBtn').addEventListener('click', remindTaste);
+  } else {
+    actions.hidden = true;
+    actions.innerHTML = '';
+  }
+}
+
+async function submitTaste(taste) {
+  if (submitTaste.busy) return;
+  submitTaste.busy = true;
+  try {
+    const r = await LovePage.api('/api/taste/submit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ taste: taste })
+    });
+    if (r && r.code === 200) {
+      LovePage.toast(r.message || '已提交');
+      render(r.data || {});
+    } else {
+      LovePage.toast((r && r.message) || '提交失败');
+    }
+  } catch (e) {
+    LovePage.toast('网络错误');
+  } finally {
+    submitTaste.busy = false;
+  }
+}
+
+async function remindTaste() {
+  if (remindTaste.busy) return;
+  remindTaste.busy = true;
+  const btn = document.getElementById('tasteRemindBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const r = await LovePage.api('/api/taste/remind', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}'
+    });
+    if (r && r.code === 200) {
+      LovePage.toast(r.message || '已提醒');
+      if (r.data) render(r.data);
+    } else {
+      LovePage.toast((r && r.message) || '提醒失败');
+    }
+  } catch (e) {
+    LovePage.toast('网络错误');
+  } finally {
+    remindTaste.busy = false;
+    const b = document.getElementById('tasteRemindBtn');
+    if (b) b.disabled = false;
+  }
+}
+</script>
+</body>
+</html>

@@ -7,7 +7,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#FCE8EE">
     <title>布布大厨 · 恋爱点单</title>
-    <link rel="stylesheet" href="/css/love.css?v=bubu-ui1">
+    <link rel="stylesheet" href="/css/love.css?v=bubu-ui3">
 </head>
 <body>
 <div class="app">
@@ -63,6 +63,7 @@
             </div>
             <div class="cat-scroll" id="catScroll"></div>
             </div>
+            <div id="tastePinBanner" class="taste-pin-banner" hidden></div>
             <div class="dish-list" id="dishList">
                 <div class="loading"><div class="spinner"></div><span>加载菜品中…</span></div>
             </div>
@@ -120,17 +121,7 @@
                     <div class="name">幸运币押注</div>
                     <div class="desc">小赌怡情</div>
                 </a>
-                <a class="play-card" href="/feeding-game">
-                    <div class="ico">🥄</div>
-                    <div class="name">喂食大作战</div>
-                    <div class="desc">给对方喂食</div>
-                </a>
-                <a class="play-card" href="/achievements">
-                    <div class="ico">🏆</div>
-                    <div class="name">成就系统</div>
-                    <div class="desc">解锁徽章</div>
-                </a>
-                <a class="play-card" href="/blindbox">
+<a class="play-card" href="/blindbox">
                     <div class="ico">🎁</div>
                     <div class="name">惊喜盲盒</div>
                     <div class="desc">抽中八折优惠</div>
@@ -140,12 +131,32 @@
                     <div class="name">许愿菜</div>
                     <div class="desc">一方许愿，布布接单</div>
                 </a>
+                <a class="play-card" href="/taste">
+                    <div class="ico">🍜</div>
+                    <div class="name">今日口味</div>
+                    <div class="desc">一起选，选完才揭晓</div>
+                </a>
+                <a class="play-card" href="/quiz">
+                    <div class="ico">❓</div>
+                    <div class="name">给对方出题</div>
+                    <div class="desc">出题邀请对方来答</div>
+                </a>
 
-                            <a class="play-card" href="/family-location">
+                            <a class="play-card chef-only" href="/family-location">
                     <div class="ico">📍</div>
                     <div class="name">家人位置</div>
                     <div class="desc">最新位置与足迹</div>
                 </a>
+                <a class="play-card" href="/feeding-game">
+                                    <div class="ico">🥄</div>
+                                    <div class="name">喂食大作战</div>
+                                    <div class="desc">给对方喂食</div>
+                                </a>
+                <a class="play-card" href="/achievements">
+                                    <div class="ico">🏆</div>
+                                    <div class="name">成就系统</div>
+                                    <div class="desc">解锁徽章</div>
+                                </a>
 </div>
         </section>
 
@@ -192,6 +203,9 @@
                     </a>
                     <a class="mine-item" href="/mood">
                         <span class="ico">💭</span><span class="label">记录心情</span><span class="arrow">›</span>
+                    </a>
+                    <a class="mine-item chef-only" href="/family-location">
+                        <span class="ico">📍</span><span class="label">家人位置</span><span class="arrow">›</span>
                     </a>
                 </div>
             </div>
@@ -243,11 +257,11 @@
                     <a class="mine-item chef-only" href="/dashboard">
                         <span class="ico">📊</span><span class="label">数据看板</span><span class="arrow">›</span>
                     </a>
-                    <a class="mine-item" href="/family-location">
-                        <span class="ico">📍</span><span class="label">家人位置</span><span class="arrow">›</span>
-                    </a>
                     <a class="mine-item chef-only" href="/ai-settings">
                         <span class="ico">🤖</span><span class="label">小布参数</span><span class="arrow">›</span>
+                    </a>
+                    <a class="mine-item chef-only" href="/admin?tab=logs">
+                        <span class="ico">📋</span><span class="label">操作日志</span><span class="arrow">›</span>
                     </a>
                 </div>
             </div>
@@ -330,7 +344,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="/js/love-app-notify.js?v=nonotify1"></script>
-<script src="/js/love-page.js?v=bubu-ui1"></script>
-<script src="/js/love.js?v=bubu-ui1"></script>
+<script src="/js/love-page.js?v=bubu-ui6"></script>
+<script src="/js/love.js?v=bubu-ui5"></script>
 </body>
 </html>

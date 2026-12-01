@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#FCE8EE">
+<title>给对方出题 · 布布大厨</title>
+<link rel="stylesheet" href="/css/love.css?v=bubu-ui3">
+<style>
+.quiz-opt{display:flex;align-items:center;gap:8px;margin:8px 0}
+.quiz-opt input[type=text]{flex:1;padding:8px 10px;border-radius:10px;border:1px solid var(--rose-line,#F3D5DC);background:#fff;font:inherit}
+.quiz-opt input[type=radio]{accent-color:#E85A7A}
+.quiz-opt-del{flex:none;appearance:none;border:0;background:transparent;color:#C44;font:inherit;font-size:12px;font-weight:700;padding:4px 6px;border-radius:8px}
+.quiz-opt-del[hidden]{display:none !important}
+.quiz-choice{display:block;width:100%;text-align:left;border:1px solid var(--rose-line,#F3D5DC);background:#fff;border-radius:14px;padding:12px 14px;margin:0 0 8px;font:inherit}
+.quiz-choice.is-pick{border-color:#E85A7A;background:#FFF4F7}
+.quiz-choice.is-correct{border-color:#2D8A4E;background:#F3FFF6}
+.quiz-choice.is-wrong{border-color:#C44;background:#FFF3F3}
+.quiz-list .item{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--rose-line,#F3D5DC)}
+.quiz-list .item:last-child{border-bottom:0}
+.quiz-list .main{flex:1;min-width:0}
+.quiz-list .ttl{font-weight:700}
+.quiz-list .sub{font-size:12px;color:var(--muted,#6b6466);margin-top:4px}
+.quiz-remind{flex:none;appearance:none;border:1px solid #E85A7A;background:#FFF4F7;color:#E85A7A;border-radius:999px;padding:6px 10px;font:inherit;font-size:12px;font-weight:700;white-space:nowrap}
+#remindBtn[hidden],.lp-btn[hidden]{display:none !important}
+</style>
+</head>
+<body>
+<div class="app subpage">
+  <header class="sub-header">
+    <button type="button" class="back-btn" onclick="LovePage.back()" aria-label="返回">‹</button>
+    <div class="sub-title">给对方出题</div>
+  </header>
+  <main class="sub-body">
+    <div class="lp-hero">
+      <div class="emoji">❓</div>
+      <div class="desc">出一道「今晚想吃什么」之类的选择题发给对方。对方打开 App 或点公众号通知就能答；答完双方一起看结果，答中可得少量爱心币。</div>
+    </div>
+
+    <div class="lp-card" id="answerBox" hidden>
+      <h3 id="answerTitle">来答一题</h3>
+      <div id="answerMsg" class="lp-empty" style="margin:0 0 10px;padding:0"></div>
+      <div id="answerOptions"></div>
+      <button class="lp-btn block" type="button" id="answerBtn" onclick="submitAnswer()">提交答案</button>
+      <button class="lp-btn block ghost" type="button" id="remindBtn" hidden onclick="remindQuiz()">再次提醒对方</button>
+    </div>
+
+    <div class="lp-card" id="createBox">
+      <h3>出一道题</h3>
+      <div id="createHint" style="font-size:13px;color:var(--muted,#6b6466);margin-bottom:10px"></div>
+      <div class="lp-field">
+        <label for="quizTitle">题目</label>
+        <input id="quizTitle" type="text" maxlength="64" placeholder="今晚想吃什么" style="width:100%;margin:6px 0 10px;padding:8px;border-radius:10px;border:1px solid var(--rose-line);background:#fff">
+      </div>
+      <div id="optionList"></div>
+      <button class="lp-btn block ghost" type="button" id="addOptBtn" onclick="addOption()" style="margin:4px 0 12px">再加一个选项</button>
+      <div style="font-size:12px;color:var(--muted,#6b6466);margin-bottom:8px">最少 2 个、最多 4 个选项，多出来的可以点「去掉」。点选左边圆点，设成你心里的正确答案</div>
+      <button class="lp-btn block" type="button" id="createBtn" onclick="createQuiz()">出题并发给对方</button>
+    </div>
+
+    <div class="lp-card" id="pendingBox" hidden>
+      <h3>等我来答</h3>
+      <div id="pendingList" class="quiz-list"></div>
+    </div>
+    <div class="lp-card" id="waitingBox" hidden>
+      <h3>等对方来答</h3>
+      <div id="waitingList" class="quiz-list"></div>
+    </div>
+    <div class="lp-card">
+      <h3>最近结果</h3>
+      <div id="historyList" class="quiz-list"><div class="lp-empty"><p>还没有答完的题</p></div></div>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/js/love-page.js?v=bubu-ui6"></script>
+<script>
+let overview = {};
+let optionCount = 2;
+let pickedKey = null;
+let currentQuiz = null;
+
+(async function () {
+  const u = await LovePage.ready({ chefOnly: false });
+  if (!u) return;
+  resetOptions();
+  await reload();
+  const id = new URLSearchParams(location.search).get('id');
+  if (id) openQuiz(Number(id));
+})();
+
+function resetOptions() {
+  optionCount = 2;
+  document.getElementById('optionList').innerHTML = '';
+  addOption();
+  addOption();
+}
+
+function addOption() {
+  const box = document.getElementById('optionList');
+  if (box.children.length >= 4) return;
+  const row = document.createElement('div');
+  row.className = 'quiz-opt';
+  row.innerHTML = '<input type="radio" name="correctOption" value="">' +
+    '<input type="text" maxlength="64" data-key="" placeholder="">' +
+    '<button type="button" class="quiz-opt-del" onclick="removeOption(this)">去掉</button>';
+  box.appendChild(row);
+  if (box.children.length === 1) row.querySelector('input[type=radio]').checked = true;
+  relabelOptions();
+}
+
+function removeOption(btn) {
+  const box = document.getElementById('optionList');
+  const row = btn && btn.closest ? btn.closest('.quiz-opt') : null;
+  if (!row) return;
+  if (box.children.length <= 2) {
+    LovePage.toast('至少要留两个选项');
+    return;
+  }
+  const wasChecked = row.querySelector('input[type=radio]').checked;
+  row.remove();
+  relabelOptions();
+  if (wasChecked) {
+    const first = box.querySelector('input[type=radio]');
+    if (first) first.checked = true;
+  }
+}
+
+function relabelOptions() {
+  const box = document.getElementById('optionList');
+  const keys = ['A', 'B', 'C', 'D'];
+  Array.from(box.children).forEach(function (row, i) {
+    const key = keys[i];
+    const radio = row.querySelector('input[type=radio]');
+    const input = row.querySelector('input[type=text]');
+    const del = row.querySelector('.quiz-opt-del');
+    radio.value = key;
+    radio.setAttribute('aria-label', '把' + key + '设为正确答案');
+    input.setAttribute('data-key', key);
+    input.placeholder = '选项 ' + key;
+    if (del) {
+      if (box.children.length <= 2) {
+        del.setAttribute('hidden', '');
+        del.style.display = 'none';
+      } else {
+        del.removeAttribute('hidden');
+        del.style.display = '';
+      }
+    }
+  });
+  document.getElementById('addOptBtn').style.display = box.children.length >= 4 ? 'none' : '';
+}
+
+async function reload() {
+  try {
+    const r = await LovePage.api('/api/quiz/overview?limit=10');
+    if (!r || r.code !== 200) {
+      LovePage.toast((r && r.message) || '加载失败');
+      return;
+    }
+    overview = r.data || {};
+    renderOverview();
+  } catch (e) {
+    LovePage.toast('网络错误');
+  }
+}
+
+function renderOverview() {
+  const hint = document.getElementById('createHint');
+  hint.textContent = overview.message || '';
+  const title = document.getElementById('quizTitle');
+  if (!title.value) title.placeholder = overview.defaultTitle || '今晚想吃什么';
+  const canCreate = !!overview.canCreate;
+  document.getElementById('createBtn').disabled = !canCreate;
+  document.getElementById('createBox').style.opacity = canCreate ? '1' : '.7';
+  renderList('pendingBox', 'pendingList', overview.pendingToAnswer || [], true);
+  renderList('waitingBox', 'waitingList', overview.waitingForPartner || [], false);
+  const history = overview.history || [];
+  const hist = document.getElementById('historyList');
+  if (!history.length) {
+    hist.innerHTML = '<div class="lp-empty"><p>还没有答完的题</p></div>';
+  } else {
+    hist.innerHTML = history.map(itemHtml).join('');
+  }
+}
+
+function renderList(boxId, listId, items, canOpen) {
+  const box = document.getElementById(boxId);
+  const list = document.getElementById(listId);
+  if (!items.length) {
+    box.hidden = true;
+    list.innerHTML = '';
+    return;
+  }
+  box.hidden = false;
+  list.innerHTML = items.map(itemHtml).join('');
+  if (canOpen && items[0] && !currentQuiz) {
+    // keep answer box for the first pending if URL did not specify
+  }
+}
+
+function itemHtml(q) {
+  const sub = q.answered
+    ? ((q.isCorrect ? '答中了' : '没答中') + (q.rewardCoins ? (' · +' + q.rewardCoins + ' 爱心币') : ''))
+    : (q.isAsker ? '等对方来答' : '待你来答');
+  const canRemind = !!(q.canRemind && q.isAsker && !q.answered);
+  const remind = canRemind
+    ? '<button type="button" class="quiz-remind" onclick="event.stopPropagation();remindQuiz(' + q.id + ')">再次提醒</button>'
+    : '';
+  return '<div class="item" onclick="openQuiz(' + q.id + ')"><div class="main"><div class="ttl">' +
+    LovePage.escapeHtml(q.title || '题目') + '</div><div class="sub">' + LovePage.escapeHtml(sub) +
+    '</div></div>' + remind + '</div>';
+}
+
+async function openQuiz(id) {
+  if (!id) return;
+  try {
+    const r = await LovePage.api('/api/quiz/' + id);
+    if (!r || r.code !== 200 || !r.data || !r.data.quiz) {
+      LovePage.toast((r && r.message) || '题目不存在');
+      return;
+    }
+    showQuiz(r.data.quiz);
+  } catch (e) {
+    LovePage.toast('网络错误');
+  }
+}
+
+function showQuiz(q) {
+  currentQuiz = q;
+  pickedKey = null;
+  const box = document.getElementById('answerBox');
+  box.hidden = false;
+  document.getElementById('answerTitle').textContent = q.title || '来答一题';
+  const msg = document.getElementById('answerMsg');
+  const btn = document.getElementById('answerBtn');
+  if (q.answered) {
+    msg.textContent = (q.isCorrect ? '答中了' : '没答中') +
+      '。正确答案是「' + (q.correctText || q.correctOption || '') + '」。' +
+      (q.rewardCoins ? ('已发放 ' + q.rewardCoins + ' 爱心币。') : '');
+    btn.style.display = 'none';
+  } else if (q.isAsker) {
+    msg.textContent = '已发给' + (q.answererNickname || '对方') + '，等TA来答。你设的答案是「' +
+      (q.correctText || q.correctOption || '') + '」。';
+    btn.style.display = 'none';
+  } else {
+    msg.textContent = (q.askerNickname || '对方') + ' 请你来答，选一个后提交。';
+    btn.style.display = '';
+    btn.disabled = false;
+    btn.textContent = '提交答案';
+  }
+  const remindBtn = document.getElementById('remindBtn');
+  if (q.canRemind && q.isAsker && !q.answered) {
+    remindBtn.hidden = false;
+    remindBtn.style.display = '';
+    remindBtn.disabled = false;
+  } else {
+    remindBtn.hidden = true;
+    remindBtn.style.display = 'none';
+    remindBtn.disabled = true;
+  }
+  const opts = document.getElementById('answerOptions');
+  opts.innerHTML = (q.options || []).map(function (o) {
+    let cls = 'quiz-choice';
+    if (q.answered) {
+      if (o.key === q.correctOption) cls += ' is-correct';
+      if (o.key === q.answerOption && o.key !== q.correctOption) cls += ' is-wrong';
+    }
+    return '<button type="button" class="' + cls + '" data-key="' + LovePage.escapeHtml(o.key) + '">' +
+      LovePage.escapeHtml(o.key + '. ' + o.text) + '</button>';
+  }).join('');
+  if (!q.answered && q.isAnswerer) {
+    opts.querySelectorAll('.quiz-choice').forEach(function (btnEl) {
+      btnEl.addEventListener('click', function () {
+        pickedKey = btnEl.getAttribute('data-key');
+        opts.querySelectorAll('.quiz-choice').forEach(function (x) { x.classList.remove('is-pick'); });
+        btnEl.classList.add('is-pick');
+      });
+    });
+  }
+  box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function submitAnswer() {
+  if (!currentQuiz) return;
+  if (!pickedKey) {
+    LovePage.toast('请先选一项');
+    return;
+  }
+  const btn = document.getElementById('answerBtn');
+  btn.disabled = true;
+  try {
+    const r = await LovePage.api('/api/quiz/answer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: currentQuiz.id, option: pickedKey })
+    });
+    if (r && r.code === 200) {
+      LovePage.toast(r.message || '已提交');
+      if (r.data && r.data.quiz) showQuiz(r.data.quiz);
+      await reload();
+    } else {
+      LovePage.toast((r && r.message) || '提交失败');
+      btn.disabled = false;
+    }
+  } catch (e) {
+    LovePage.toast('网络错误');
+    btn.disabled = false;
+  }
+}
+
+async function createQuiz() {
+  const title = document.getElementById('quizTitle').value.trim();
+  const opts = [];
+  let correct = null;
+  const rows = document.querySelectorAll('#optionList .quiz-opt');
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const text = row.querySelector('input[type=text]').value.trim();
+    const key = row.querySelector('input[type=text]').getAttribute('data-key');
+    if (!text) {
+      LovePage.toast('选项 ' + key + ' 还没填，空的可以点「去掉」');
+      return;
+    }
+    opts.push(text);
+    if (row.querySelector('input[type=radio]').checked) correct = key;
+  }
+  const btn = document.getElementById('createBtn');
+  btn.disabled = true;
+  try {
+    const r = await LovePage.api('/api/quiz/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: title, options: opts, correctOption: correct })
+    });
+    if (r && r.code === 200) {
+      LovePage.toast(r.message || '已发出');
+      document.getElementById('quizTitle').value = '';
+      resetOptions();
+      await reload();
+    } else {
+      LovePage.toast((r && r.message) || '出题失败');
+    }
+  } catch (e) {
+    LovePage.toast('网络错误');
+  } finally {
+    btn.disabled = !(overview && overview.canCreate);
+  }
+}
+
+async function remindQuiz(id) {
+  const quizId = id || (currentQuiz && currentQuiz.id);
+  if (!quizId) return;
+  if (currentQuiz && currentQuiz.id === quizId && !(currentQuiz.canRemind && currentQuiz.isAsker && !currentQuiz.answered)) {
+    LovePage.toast('这题是对方出的，等你来答就好');
+    return;
+  }
+  if (remindQuiz.busy) return;
+  remindQuiz.busy = true;
+  try {
+    const r = await LovePage.api('/api/quiz/remind', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: quizId })
+    });
+    if (r && r.code === 200) {
+      LovePage.toast(r.message || '已提醒');
+      if (r.data && r.data.quiz) showQuiz(r.data.quiz);
+      await reload();
+    } else {
+      LovePage.toast((r && r.message) || '提醒失败');
+    }
+  } catch (e) {
+    LovePage.toast('网络错误');
+  } finally {
+    remindQuiz.busy = false;
+  }
+}
+</script>
+</body>
+</html>

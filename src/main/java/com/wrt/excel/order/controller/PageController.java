@@ -129,4 +129,14 @@ public class PageController {
     public String wish() {
         return "wish";
     }
+
+    @GetMapping("/taste")
+    public String taste() {
+        return "taste";
+    }
+
+    @GetMapping("/quiz")
+    public String quiz() {
+        return "quiz";
+    }
 }

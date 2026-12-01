@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#FCE8EE">
 <title>菜品后台 · 布布大厨</title>
-<link rel="stylesheet" href="/css/love.css?v=bubu-ui1">
+<link rel="stylesheet" href="/css/love.css?v=bubu-ui3">
 <style>
 .admin-sec{display:none}.admin-sec.active{display:block}
 .dish-row{display:flex;gap:10px;align-items:flex-start}
@@ -25,7 +25,6 @@
   <button class="lp-tab active" type="button" data-tab="dishes" onclick="switchAdmin('dishes')">菜品</button>
   <button class="lp-tab" type="button" data-tab="cats" onclick="switchAdmin('cats')">分类</button>
   <button class="lp-tab" type="button" data-tab="orders" onclick="switchAdmin('orders')">订单</button>
-  <button class="lp-tab" type="button" data-tab="logs" onclick="switchAdmin('logs')">日志</button>
 </div>
 
 <section class="admin-sec active" id="sec-dishes">
@@ -117,7 +116,7 @@
 </main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/js/love-page.js?v=bubu-ui1"></script>
+<script src="/js/love-page.js?v=bubu-ui6"></script>
 
 <script>
 let userId = null;
@@ -132,7 +131,7 @@ let userId = null;
 function applyAdminRoleUI(){
   const chef = LovePage.isChef();
   document.body.classList.toggle('is-chef', chef);
-  // 点单方：菜品/分类可写；订单与日志仍仅做餐方
+  // 点单方：菜品/分类可写；订单仍仅做餐方。日志入口已挪到「我的 → 做餐方」
   document.querySelectorAll('#adminTabs .lp-tab').forEach(t => {
     const tab = t.dataset.tab;
     if (tab === 'orders' || tab === 'logs') {
@@ -144,9 +143,18 @@ function applyAdminRoleUI(){
   const hint = document.getElementById('dishReadOnlyHint');
   if (hint) hint.style.display = chef ? 'none' : 'block';
   const title = document.querySelector('.sub-title');
-  if (title) title.textContent = chef ? '菜品后台' : '菜品管理';
+  const qs = new URLSearchParams(location.search || '');
+  const openTab = (qs.get('tab') || '').trim();
   if (!chef) {
+    if (title) title.textContent = '菜品管理';
     if (typeof switchAdmin === 'function') switchAdmin('dishes');
+    return;
+  }
+  if (openTab === 'logs') {
+    if (title) title.textContent = '操作日志';
+    if (typeof switchAdmin === 'function') switchAdmin('logs');
+  } else if (title) {
+    title.textContent = '菜品后台';
   }
 }
 

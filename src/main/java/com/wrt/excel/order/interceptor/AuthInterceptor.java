@@ -23,6 +23,8 @@ import java.util.Set;
  * - 需登录：菜品/分类、业务上传图、下单、取消、玩法、币操作等
  * - 做餐方 CHEF：订单状态变更、看板、操作日志、加币、菜品删除/上下架
  * - 点单方 ORDERER：可新增菜品、维护菜品图片与信息；看板返回 403 页面
+ * - 家人位置页面与列表/足迹等查看接口仅做餐方（及 ADMIN）；点单方不可进入或查看
+ * - POST /api/family-location/report 仍对已登录双方开放，便于做餐方看到对方位置
  */
 @Component
 @RequiredArgsConstructor
@@ -49,7 +51,7 @@ public class AuthInterceptor implements HandlerInterceptor {
             return true;
         }
 
-        // 非 /api：页面必须登录（地址栏跳到 /login）；看板/家人位置仅做餐方
+        // 非 /api：页面必须登录（地址栏跳到 /login）；看板、小布参数仅做餐方
         if (!path.startsWith("/api/")) {
             if (path.equals("/actuator/health") || path.startsWith("/actuator/health/")) {
                 return true;
@@ -101,7 +103,7 @@ public class AuthInterceptor implements HandlerInterceptor {
         request.setAttribute("LOVE_SESSION_ROLE", AuthService.sessionRole(session));
 
         if (requiresChef(path, method) && !AuthService.isChefSession(session)) {
-            writeJson(response, 403, "仅做餐方可以操作");
+            writeJson(response, 403, chefApiDenyMessage(path));
             return false;
         }
 
@@ -127,16 +129,29 @@ public class AuthInterceptor implements HandlerInterceptor {
         return path.equals("/uploads") || path.startsWith("/uploads/");
     }
 
+    /** 看板、小布参数、家人位置页面仅做餐方。点单方不可打开 /family-location。 */
     private boolean isChefOnlyPage(String path) {
         return path.equals("/dashboard") || path.startsWith("/dashboard/")
-                || path.equals("/ai-settings") || path.startsWith("/ai-settings/");
+                || path.equals("/ai-settings") || path.startsWith("/ai-settings/")
+                || path.equals("/family-location") || path.startsWith("/family-location/");
     }
 
     private String chefDenyMessage(String path) {
+        if (path.equals("/family-location") || path.startsWith("/family-location/")) {
+            return "仅做餐方可查看家人位置";
+        }
         if (path.startsWith("/ai-settings")) {
             return "仅做餐方可配置小布参数";
         }
         return "仅做餐方可查看数据看板";
+    }
+
+    /** 家人位置查看类接口使用专属提示；其余做餐方接口沿用通用文案。 */
+    private String chefApiDenyMessage(String path) {
+        if (path.startsWith("/api/family-location/")) {
+            return "仅做餐方可查看家人位置";
+        }
+        return "仅做餐方可以操作";
     }
 
     private boolean requiresChef(String path, String method) {
@@ -172,6 +187,11 @@ public class AuthInterceptor implements HandlerInterceptor {
                 || path.equals("/api/reward-task/manage/list")
                 || path.startsWith("/api/reward-task/manage/")) {
             return true;
+        }
+        // 家人位置：列表、足迹等查看接口仅做餐方；上报 /report 已登录双方均可，不要做成仅做餐方
+        if (path.startsWith("/api/family-location/")) {
+            return !path.equals("/api/family-location/report")
+                    && !path.startsWith("/api/family-location/report/");
         }
         return false;
     }

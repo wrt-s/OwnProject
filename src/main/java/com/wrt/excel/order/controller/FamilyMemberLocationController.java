@@ -19,9 +19,9 @@ import java.util.Map;
 
 /**
  * 家人位置 API
- * - POST /api/family-location/report  任意已登录角色上报自己位置
- * - GET  /api/family-location/list    同一家庭已登录成员可看最新位置
- * - GET  /api/family-location/trail   同一家庭已登录成员可看足迹
+ * - POST /api/family-location/report  任意已登录角色上报自己位置（点单方也要能上报）
+ * - GET  /api/family-location/list    仅做餐方可查看最新位置（拦截器 requiresChef）
+ * - GET  /api/family-location/trail   仅做餐方可查看足迹（拦截器 requiresChef）
  */
 @Slf4j
 @RestController
@@ -114,7 +114,7 @@ public class FamilyMemberLocationController {
     }
 
     /**
-     * 同一家庭已登录成员查看最新位置列表。
+     * 仅做餐方查看最新位置列表。
      * 可选 query: originLat, originLng（刷新时用刚拿到的自己坐标算距离）
      */
     @GetMapping("/list")
@@ -130,7 +130,7 @@ public class FamilyMemberLocationController {
                 return result;
             }
             Long fid = user.getFamilyId() != null ? user.getFamilyId() : AuthService.DEFAULT_FAMILY_ID;
-            List<Map<String, Object>> list = locationService.listFamilyForChef(
+            List<Map<String, Object>> list = locationService.listFamily(
                     fid, user.getId(), originLat, originLng);
             Map<String, Object> data = new HashMap<>();
             data.put("members", list);
@@ -156,7 +156,7 @@ public class FamilyMemberLocationController {
     }
 
     /**
-     * 同一家庭已登录成员按天查看足迹。
+     * 仅做餐方按天查看足迹。
      * query: day=yyyy-MM-dd（默认今天，Asia/Shanghai），userId 可选（须为同一家庭成员）
      */
     @GetMapping("/trail")

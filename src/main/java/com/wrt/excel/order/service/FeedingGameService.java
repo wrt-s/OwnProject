@@ -1,6 +1,7 @@
 package com.wrt.excel.order.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.wrt.excel.order.entity.FeedingGameRecord;
 import com.wrt.excel.order.entity.User;
 import com.wrt.excel.order.mapper.FeedingGameRecordMapper;
@@ -32,8 +33,68 @@ public class FeedingGameService {
     @Autowired
     private UserMapper userMapper;
 
+    /** 一键回喂：一口的分数由服务端决定，不采用客户端计分。 */
+    public static final int QUICK_FEED_SCORE = 10;
+    public static final int QUICK_FEED_FOOD_COUNT = 1;
+    public static final int QUICK_FEED_DURATION = 1;
+
     public User findPartner(Long userId) {
         return authService.findFamilyPartner(userId);
+    }
+
+    /**
+     * 一键回喂，走与正常喂食相同的保存逻辑，分数由服务端写入。
+     */
+    public FeedingGameRecord saveQuickFeed(Long userId) {
+        FeedingGameRecord record = new FeedingGameRecord();
+        record.setUserId(userId);
+        record.setScore(QUICK_FEED_SCORE);
+        record.setDuration(QUICK_FEED_DURATION);
+        record.setFoodCount(QUICK_FEED_FOOD_COUNT);
+        record.setDarkFoodCount(0);
+        record.setUnlockedEffect(getUnlockedEffect(QUICK_FEED_SCORE));
+        return saveGameRecord(record);
+    }
+
+    /**
+     * 当前用户尚未看过的被喂记录（seen_at 为空），按时间从早到晚。
+     */
+    public List<FeedingGameRecord> listUnreadReceived(Long userId, int limit) {
+        if (userId == null) {
+            return List.of();
+        }
+        int lim = limit <= 0 ? 1 : Math.min(limit, 20);
+        LambdaQueryWrapper<FeedingGameRecord> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(FeedingGameRecord::getTargetUserId, userId)
+               .isNull(FeedingGameRecord::getSeenAt)
+               .orderByAsc(FeedingGameRecord::getCreatedAt)
+               .last("LIMIT " + lim);
+        List<FeedingGameRecord> list = feedingGameRecordMapper.selectList(wrapper);
+        decorateNames(list);
+        return list;
+    }
+
+    /**
+     * 将被喂记录标记为已读。仅目标用户可标记，已读则原样成功。
+     */
+    public boolean ackReceived(Long userId, Long recordId) {
+        if (userId == null || recordId == null) {
+            throw new IllegalArgumentException("缺少记录");
+        }
+        FeedingGameRecord rec = feedingGameRecordMapper.selectById(recordId);
+        if (rec == null || rec.getTargetUserId() == null || !rec.getTargetUserId().equals(userId)) {
+            throw new IllegalArgumentException("无权标记该喂食");
+        }
+        if (rec.getSeenAt() != null) {
+            return true;
+        }
+        LambdaUpdateWrapper<FeedingGameRecord> upd = new LambdaUpdateWrapper<>();
+        upd.eq(FeedingGameRecord::getId, recordId)
+           .eq(FeedingGameRecord::getTargetUserId, userId)
+           .isNull(FeedingGameRecord::getSeenAt)
+           .set(FeedingGameRecord::getSeenAt, LoveZone.now());
+        feedingGameRecordMapper.update(null, upd);
+        return true;
     }
 
     /**

@@ -23,4 +23,14 @@ public class WechatProperties {
     private String templateAnniversary = "";
     /** Optional todo template; blank falls back to templateAnniversary. */
     private String templateTodo = "";
+    /** Optional today-taste invite template; blank = skip WeChat push (in-app popup still runs). */
+    private String templateTaste = "";
+    /** Optional quiz invite template; blank = skip WeChat push (in-app popup still runs). */
+    private String templateQuiz = "";
+    /**
+     * Optional public site origin for template jump URLs (e.g. https://example.com).
+     * Blank = send the template without a url. Not required in yml; can be set later
+     * via wechat.page-base-url / WECHAT_PAGE_BASE_URL.
+     */
+    private String pageBaseUrl = "";
 }

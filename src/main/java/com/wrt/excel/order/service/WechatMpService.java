@@ -3,6 +3,7 @@ package com.wrt.excel.order.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wrt.excel.order.config.WechatProperties;
+import com.wrt.excel.order.util.LoveZone;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpEntity;
@@ -12,7 +13,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
-import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -37,23 +37,33 @@ public class WechatMpService {
     private final AtomicReference<CachedToken> cachedToken = new AtomicReference<>();
 
     public boolean isConfigured() {
-        return props.isEnabled()
-                && notBlank(props.getAppId())
-                && notBlank(props.getAppSecret())
-                && notBlank(props.getChefOpenid())
-                && notBlank(props.getOrdererOpenid())
+        return isAccountConfigured()
                 && notBlank(props.getTemplateNewOrder())
                 && notBlank(props.getTemplateStatus());
     }
 
-    /** Anniversary WeChat push: does NOT require order templates. */
-    public boolean isAnniversaryConfigured() {
+    /** Account credentials + both openids; does not require a specific template. */
+    public boolean isAccountConfigured() {
         return props.isEnabled()
                 && notBlank(props.getAppId())
                 && notBlank(props.getAppSecret())
                 && notBlank(props.getChefOpenid())
-                && notBlank(props.getOrdererOpenid())
-                && notBlank(props.getTemplateAnniversary());
+                && notBlank(props.getOrdererOpenid());
+    }
+
+    /** Anniversary WeChat push: does NOT require order templates. */
+    public boolean isAnniversaryConfigured() {
+        return isAccountConfigured() && notBlank(props.getTemplateAnniversary());
+    }
+
+    /** Today-taste invite: blank templateTaste skips quietly. */
+    public boolean isTasteConfigured() {
+        return isAccountConfigured() && notBlank(props.getTemplateTaste());
+    }
+
+    /** Quiz invite: blank templateQuiz skips quietly. */
+    public boolean isQuizConfigured() {
+        return isAccountConfigured() && notBlank(props.getTemplateQuiz());
     }
 
     /** New order -> notify chef (做餐方). */
@@ -138,11 +148,7 @@ public class WechatMpService {
 
     /** Todo WeChat push: templateTodo if set, else falls back to anniversary template. */
     public boolean isTodoConfigured() {
-        return props.isEnabled()
-                && notBlank(props.getAppId())
-                && notBlank(props.getAppSecret())
-                && notBlank(props.getChefOpenid())
-                && notBlank(props.getOrdererOpenid())
+        return isAccountConfigured()
                 && (notBlank(props.getTemplateTodo()) || notBlank(props.getTemplateAnniversary()));
     }
 
@@ -188,6 +194,60 @@ public class WechatMpService {
         }
     }
 
+    /**
+     * 今日口味邀请 -> 只发给对方。
+     * 字段：name / user / time / remark。模板 ID 为空则跳过。
+     * 不在消息里揭晓邀请人已选的口味。
+     */
+    public void notifyTasteInvite(String inviterNickname, boolean sendToChef) {
+        if (!isTasteConfigured()) {
+            log.debug("WeChat MP taste template not configured, skip");
+            return;
+        }
+        try {
+            String user = safe(inviterNickname, "家人");
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("name", kv("今日口味"));
+            data.put("user", kv(user));
+            data.put("time", kv(now()));
+            data.put("remark", kv("来选一个今日口味，选完一起揭晓"));
+            String openid = sendToChef ? props.getChefOpenid() : props.getOrdererOpenid();
+            log.info("WeChat taste template idTail={} to={}",
+                    tail(props.getTemplateTaste()), tail(openid));
+            sendTemplate(openid, props.getTemplateTaste(), data, pageUrl("/taste"));
+        } catch (Exception e) {
+            log.error("WeChat taste template failed (ignored): {}", e.getMessage());
+        }
+    }
+
+    /**
+     * 出题邀请 -> 只发给对方。
+     * 字段：name / user / time / remark。模板 ID 为空则跳过。
+     * name 为题目标题；不提前揭晓选项或正确答案。
+     */
+    public void notifyQuizInvite(String questionTitle, String askerNickname, boolean sendToChef, Long quizId) {
+        if (!isQuizConfigured()) {
+            log.debug("WeChat MP quiz template not configured, skip");
+            return;
+        }
+        try {
+            String name = safe(questionTitle, "今晚想吃什么");
+            String user = safe(askerNickname, "家人");
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("name", kv(name));
+            data.put("user", kv(user));
+            data.put("time", kv(now()));
+            data.put("remark", kv("点开就能答题，答完双方一起看结果"));
+            String path = (quizId != null) ? ("/quiz?id=" + quizId) : "/quiz";
+            String openid = sendToChef ? props.getChefOpenid() : props.getOrdererOpenid();
+            log.info("WeChat quiz template idTail={} to={}",
+                    tail(props.getTemplateQuiz()), tail(openid));
+            sendTemplate(openid, props.getTemplateQuiz(), data, pageUrl(path));
+        } catch (Exception e) {
+            log.error("WeChat quiz template failed (ignored): {}", e.getMessage());
+        }
+    }
+
     public String statusText(String status) {
         if (status == null) return "未知";
         switch (status.trim().toLowerCase()) {
@@ -212,11 +272,19 @@ public class WechatMpService {
     }
 
     private void sendTemplate(String openid, String templateId, Map<String, Object> data) throws Exception {
+        sendTemplate(openid, templateId, data, null);
+    }
+
+    private void sendTemplate(String openid, String templateId, Map<String, Object> data, String jumpUrl)
+            throws Exception {
         String accessToken = getAccessToken();
         String url = "https://api.weixin.qq.com/cgi-bin/message/template/send?access_token=" + accessToken;
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("touser", openid);
         body.put("template_id", templateId);
+        if (notBlank(jumpUrl)) {
+            body.put("url", jumpUrl);
+        }
         body.put("data", data);
 
         HttpHeaders headers = new HttpHeaders();
@@ -271,6 +339,23 @@ public class WechatMpService {
         return token;
     }
 
+    /** Public page URL for template jumps; blank pageBaseUrl returns null (template sent without url). */
+    private String pageUrl(String path) {
+        String base = props.getPageBaseUrl();
+        if (!notBlank(base)) {
+            return null;
+        }
+        String b = base.trim();
+        while (b.endsWith("/")) {
+            b = b.substring(0, b.length() - 1);
+        }
+        String p = (path == null || path.isBlank()) ? "/" : path.trim();
+        if (!p.startsWith("/")) {
+            p = "/" + p;
+        }
+        return b + p;
+    }
+
     private static Map<String, String> kv(String value) {
         Map<String, String> m = new LinkedHashMap<>();
         String v = value == null ? "" : value;
@@ -282,7 +367,7 @@ public class WechatMpService {
     }
 
     private static String now() {
-        return LocalDateTime.now().format(TIME_FMT);
+        return LoveZone.now().format(TIME_FMT);
     }
 
     private static boolean notBlank(String s) {

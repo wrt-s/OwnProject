@@ -5,35 +5,117 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#FCE8EE">
 <title>幸运币押注 · 布布大厨</title>
-<link rel="stylesheet" href="/css/love.css?v=bubu-ui1">
+<link rel="stylesheet" href="/css/love.css?v=bubu-ui2">
 
 <style>
-.dice-stage{text-align:center;margin-top:14px;min-height:96px;}
-.dice{
-  width:64px;height:64px;margin:0 auto;border-radius:14px;
-  background:linear-gradient(160deg,#fff,#FFF5F7);
-  border:2px solid #F3D5DC; box-shadow:0 6px 16px rgba(232,90,122,.2);
-  display:flex;align-items:center;justify-content:center;
-  transform-style:preserve-3d;
+.dice-stage{text-align:center;margin-top:16px;min-height:170px;position:relative;}
+.dice-arena{position:relative;height:148px;display:flex;align-items:center;justify-content:center;
+  perspective:720px;overflow:visible;}
+.dice-rays,.dice-flash,.dice-shock,.dice-confetti,.dice-shadow{position:absolute;pointer-events:none;}
+.dice-rays{width:240px;height:240px;left:50%;top:50%;margin:-120px 0 0 -120px;border-radius:50%;
+  background:repeating-conic-gradient(from 0deg,rgba(255,214,120,0) 0 14deg,rgba(255,214,120,.48) 14deg 18deg);
+  opacity:0;filter:blur(.3px);}
+.dice-flash{width:170px;height:170px;left:50%;top:50%;margin:-85px 0 0 -85px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,230,.95) 0%,rgba(255,214,120,.4) 40%,transparent 72%);
+  opacity:0;z-index:3;}
+.dice-shock{width:70px;height:70px;left:50%;top:50%;margin:-35px 0 0 -35px;border-radius:50%;
+  border:3px solid rgba(232,90,122,.45);opacity:0;z-index:1;}
+.dice-confetti{left:50%;top:50%;width:0;height:0;z-index:5;}
+.dice-bit{position:absolute;left:0;top:0;font-size:12px;line-height:1;opacity:0;
+  animation:diceBit .95s ease-out forwards;text-shadow:0 1px 2px rgba(0,0,0,.12);}
+.dice-shadow{left:50%;bottom:18px;width:64px;height:14px;margin-left:-32px;border-radius:50%;
+  background:radial-gradient(ellipse,rgba(80,30,40,.28),transparent 70%);z-index:0;}
+.dice-toss{position:relative;z-index:2;transform-style:preserve-3d;}
+.dice-cube{width:76px;height:76px;position:relative;transform-style:preserve-3d;}
+.dice-face{position:absolute;inset:0;border-radius:16px;display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(155deg,#fff 0%,#FFF7F9 46%,#FFE4EB 100%);
+  border:2px solid #F3D5DC;
+  box-shadow:inset 0 3px 0 rgba(255,255,255,.9),inset 0 -8px 12px rgba(232,90,122,.12),0 2px 0 rgba(180,40,70,.06);
+  backface-visibility:hidden;-webkit-backface-visibility:hidden;}
+.dice-face.f1{transform:rotateY(0deg) translateZ(38px);}
+.dice-face.f2{transform:rotateX(90deg) translateZ(38px);}
+.dice-face.f3{transform:rotateY(90deg) translateZ(38px);}
+.dice-face.f4{transform:rotateY(-90deg) translateZ(38px);}
+.dice-face.f5{transform:rotateX(-90deg) translateZ(38px);}
+.dice-face.f6{transform:rotateY(180deg) translateZ(38px);}
+.dice-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:46px;height:46px;}
+.dice-grid .pip{width:10px;height:10px;border-radius:50%;background:transparent;}
+.dice-grid .pip.on{background:radial-gradient(circle at 32% 30%,#5a5556,#2C292A 62%);
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.35),0 1px 1px rgba(0,0,0,.2);}
+.dice-toss.rolling{animation:diceToss .48s ease-in-out infinite;}
+.dice-cube.rolling{animation:diceSpin .42s linear infinite;}
+.dice-shadow.rolling{animation:diceShadowPulse .48s ease-in-out infinite;}
+.dice-toss.land{animation:diceSlam .62s cubic-bezier(.2,.75,.2,1.05) both;}
+.dice-shadow.land{animation:diceShadowLand .62s cubic-bezier(.2,.75,.2,1.05) both;}
+.dice-stage.is-land .dice-flash{animation:diceFlash .7s ease forwards;}
+.dice-stage.is-land .dice-shock{animation:diceShock .55s ease-out forwards;}
+.dice-stage.is-win .dice-rays{animation:diceRays 1.15s ease forwards;}
+.dice-stage.is-win .dice-cube{filter:drop-shadow(0 0 10px rgba(255,214,120,.65));}
+.dice-result{margin-top:6px;font-size:14px;font-weight:800;color:var(--text-2);min-height:20px;}
+.dice-result.is-win{color:var(--ok);animation:diceResultPop .45s cubic-bezier(.2,1.4,.3,1);}
+.dice-result.is-lose{color:var(--danger);}
+@keyframes diceSpin{
+  0%{transform:rotateX(12deg) rotateY(-20deg) rotateZ(-10deg)}
+  25%{transform:rotateX(100deg) rotateY(80deg) rotateZ(20deg)}
+  50%{transform:rotateX(190deg) rotateY(200deg) rotateZ(-16deg)}
+  75%{transform:rotateX(280deg) rotateY(300deg) rotateZ(24deg)}
+  100%{transform:rotateX(372deg) rotateY(340deg) rotateZ(-10deg)}
 }
-.dice.rolling{animation:diceShake .12s linear infinite;}
-.dice.land{animation:diceLand .35s ease;}
-.dice-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;width:40px;height:40px;}
-.dice-grid .pip{width:8px;height:8px;border-radius:50%;background:transparent;}
-.dice-grid .pip.on{background:#2C292A;}
-.dice-result{margin-top:8px;font-size:13px;font-weight:700;color:var(--text-2);}
-@keyframes diceShake{
-  0%{transform:rotate(-18deg) rotateX(12deg) scale(1.05)}
-  50%{transform:rotate(16deg) rotateX(-14deg) scale(1.08)}
-  100%{transform:rotate(-10deg) rotateY(12deg) scale(1.04)}
+@keyframes diceToss{
+  0%,100%{transform:translate(-8px,0) rotate(-8deg)}
+  25%{transform:translate(12px,-26px) rotate(12deg)}
+  50%{transform:translate(8px,-6px) rotate(-4deg)}
+  75%{transform:translate(-11px,-22px) rotate(10deg)}
 }
-@keyframes diceLand{
-  0%{transform:scale(1.15)}
-  60%{transform:scale(.96)}
-  100%{transform:scale(1)}
+@keyframes diceShadowPulse{
+  0%,100%{transform:scaleX(.95);opacity:.55}
+  25%{transform:scaleX(.62) translateY(6px);opacity:.28}
+  50%{transform:scaleX(.88);opacity:.5}
+  75%{transform:scaleX(.64) translateY(6px);opacity:.3}
+}
+@keyframes diceSlam{
+  0%{transform:translateY(-34px) scale(1.14,.86)}
+  32%{transform:translateY(10px) scale(1.18,.76)}
+  54%{transform:translateY(-14px) scale(.94,1.1)}
+  76%{transform:translateY(4px) scale(1.05,.96)}
+  100%{transform:translateY(0) scale(1)}
+}
+@keyframes diceShadowLand{
+  0%{transform:scaleX(.55);opacity:.25}
+  32%{transform:scaleX(1.25);opacity:.7}
+  54%{transform:scaleX(.7);opacity:.35}
+  76%{transform:scaleX(1.08);opacity:.55}
+  100%{transform:scaleX(1);opacity:.5}
+}
+@keyframes diceFlash{
+  0%{opacity:0;transform:scale(.55)}
+  28%{opacity:1;transform:scale(1.05)}
+  100%{opacity:0;transform:scale(1.45)}
+}
+@keyframes diceShock{
+  0%{opacity:.9;transform:scale(.55)}
+  100%{opacity:0;transform:scale(2.2)}
+}
+@keyframes diceRays{
+  0%{opacity:0;transform:scale(.45) rotate(0)}
+  35%{opacity:.9;transform:scale(1) rotate(26deg)}
+  100%{opacity:0;transform:scale(1.2) rotate(70deg)}
+}
+@keyframes diceBit{
+  0%{opacity:1;transform:translate(0,0) rotate(0) scale(1)}
+  100%{opacity:0;transform:translate(var(--tx),var(--ty)) rotate(var(--rot)) scale(.6)}
+}
+@keyframes diceResultPop{
+  0%{transform:scale(.7);opacity:0}
+  60%{transform:scale(1.12)}
+  100%{transform:scale(1);opacity:1}
 }
 @media (prefers-reduced-motion: reduce){
-  .dice.rolling,.dice.land{animation:none;}
+  .dice-toss.rolling,.dice-cube.rolling,.dice-shadow.rolling,
+  .dice-toss.land,.dice-shadow.land,
+  .dice-stage.is-land .dice-flash,.dice-stage.is-land .dice-shock,
+  .dice-stage.is-win .dice-rays,.dice-bit,.dice-result.is-win{animation:none !important;}
+  .dice-stage.is-win .dice-cube{filter:none;}
 }
 </style>
 </head>
@@ -64,7 +146,16 @@
   <div id="betHint" style="font-size:12px;color:var(--muted);margin-bottom:12px">选择方向并输入金额</div>
   <button class="lp-btn block" id="betBtn" type="button" onclick="placeBet()">确认押注</button>
   <div class="dice-stage" id="diceStage" hidden>
-    <div class="dice" id="dice" aria-hidden="true"></div>
+    <div class="dice-arena" id="diceArena" aria-hidden="true">
+      <div class="dice-rays"></div>
+      <div class="dice-flash"></div>
+      <div class="dice-shock"></div>
+      <div class="dice-confetti" id="diceConfetti"></div>
+      <div class="dice-shadow" id="diceShadow"></div>
+      <div class="dice-toss" id="diceToss">
+        <div class="dice-cube" id="dice"></div>
+      </div>
+    </div>
     <div class="dice-result" id="diceResult"></div>
   </div>
 </div>
@@ -76,7 +167,7 @@
   </main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/js/love-page.js?v=bubu-ui1"></script>
+<script src="/js/love-page.js?v=bubu-ui6"></script>
 
 <script>
 
@@ -141,34 +232,117 @@ async function loadHistory() {
   } catch(e){ box.innerHTML = '<div class="lp-empty"><p>加载失败</p></div>'; }
 }
 const DICE_PIPS = {1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
-function renderDiceFace(el, n){
+const DICE_FACE_ROT = {
+  1:{x:0,y:0}, 2:{x:-90,y:0}, 3:{x:0,y:-90},
+  4:{x:0,y:90}, 5:{x:90,y:0}, 6:{x:0,y:180}
+};
+function pipsHtml(n){
   const pips = DICE_PIPS[n] || [];
-  el.innerHTML = '<div class="dice-grid">' + Array.from({length:9}, function(_,i){
+  return '<div class="dice-grid">' + Array.from({length:9}, function(_,i){
     return '<span class="pip' + (pips.indexOf(i)>=0 ? ' on' : '') + '"></span>';
   }).join('') + '</div>';
 }
-async function playDiceRoll(finalPoint){
+function buildDiceCube(el){
+  if (!el || el.dataset.built === '1') return el;
+  el.innerHTML = [1,2,3,4,5,6].map(function(n){
+    return '<div class="dice-face f' + n + '">' + pipsHtml(n) + '</div>';
+  }).join('');
+  el.dataset.built = '1';
+  return el;
+}
+function diceEls(){
   const stage = document.getElementById('diceStage');
-  const dice = document.getElementById('dice');
+  const toss = document.getElementById('diceToss');
+  const shadow = document.getElementById('diceShadow');
+  const dice = buildDiceCube(document.getElementById('dice'));
   const lab = document.getElementById('diceResult');
-  stage.hidden = false;
-  lab.textContent = '摇骰中…';
-  const target = Number(finalPoint);
-  if (prefersMotionOff() || !target || target < 1 || target > 6) {
-    if (target >= 1 && target <= 6) renderDiceFace(dice, target);
+  return { stage: stage, toss: toss, shadow: shadow, dice: dice, lab: lab };
+}
+function clearDiceFx(){
+  const { stage, toss, shadow, dice, lab } = diceEls();
+  if (toss) toss.classList.remove('rolling','land');
+  if (shadow) shadow.classList.remove('rolling','land');
+  if (dice) {
     dice.classList.remove('rolling');
+    dice.style.transition = 'none';
+  }
+  if (stage) stage.classList.remove('is-land','is-win');
+  if (lab) lab.classList.remove('is-win','is-lose');
+  const layer = document.getElementById('diceConfetti');
+  if (layer) layer.innerHTML = '';
+}
+function setDiceRotation(el, n, extraX, extraY){
+  const rot = DICE_FACE_ROT[n] || DICE_FACE_ROT[1];
+  const x = (extraX || 0) + rot.x;
+  const y = (extraY || 0) + rot.y;
+  el.style.transform = 'rotateX(' + x + 'deg) rotateY(' + y + 'deg)';
+}
+function startDiceSpin(){
+  const { stage, toss, shadow, dice, lab } = diceEls();
+  stage.hidden = false;
+  clearDiceFx();
+  if (lab) lab.textContent = '摇骰中…';
+  if (prefersMotionOff()) return;
+  void dice.offsetWidth;
+  toss.classList.add('rolling');
+  shadow.classList.add('rolling');
+  dice.classList.add('rolling');
+}
+function spawnDiceConfetti(heavy){
+  if (prefersMotionOff()) return;
+  const layer = document.getElementById('diceConfetti');
+  if (!layer) return;
+  layer.innerHTML = '';
+  const colors = ['#E85A7A','#FFD06A','#FF9EB0','#FFF1A8','#FF6B8A','#F5C14A','#FFC1D3'];
+  const shapes = ['●','◆','★','✦'];
+  const n = heavy ? 26 : 14;
+  for (let i = 0; i < n; i++) {
+    const el = document.createElement('span');
+    el.className = 'dice-bit';
+    el.textContent = shapes[i % shapes.length];
+    el.style.color = colors[i % colors.length];
+    el.style.setProperty('--tx', (Math.random() * 260 - 130) + 'px');
+    el.style.setProperty('--ty', (Math.random() * -170 - 20) + 'px');
+    el.style.setProperty('--rot', (Math.random() * 760 - 380) + 'deg');
+    el.style.animationDelay = (Math.random() * 140) + 'ms';
+    layer.appendChild(el);
+  }
+}
+async function playDiceRoll(finalPoint){
+  const { stage, toss, shadow, dice, lab } = diceEls();
+  stage.hidden = false;
+  if (lab) lab.textContent = '摇骰中…';
+  const target = Number(finalPoint);
+  const valid = target >= 1 && target <= 6;
+  if (prefersMotionOff() || !valid) {
+    if (valid) setDiceRotation(dice, target, 0, 0);
+    if (toss) toss.classList.remove('rolling');
+    if (shadow) shadow.classList.remove('rolling');
+    if (dice) dice.classList.remove('rolling');
     return;
   }
-  dice.classList.add('rolling');
-  const endAt = Date.now() + 1100;
-  while (Date.now() < endAt) {
-    renderDiceFace(dice, 1 + Math.floor(Math.random()*6));
-    await sleep(70);
+  if (!dice.classList.contains('rolling')) {
+    toss.classList.add('rolling');
+    shadow.classList.add('rolling');
+    dice.classList.add('rolling');
   }
+  const endAt = Date.now() + 900;
+  while (Date.now() < endAt) await sleep(70);
+  toss.classList.remove('rolling');
+  shadow.classList.remove('rolling');
   dice.classList.remove('rolling');
-  renderDiceFace(dice, target);
-  dice.classList.add('land');
-  setTimeout(function(){ dice.classList.remove('land'); }, 400);
+  dice.style.transition = 'none';
+  setDiceRotation(dice, target, 360, -360);
+  void dice.offsetWidth;
+  dice.style.transition = 'transform .55s cubic-bezier(.15,.8,.2,1)';
+  setDiceRotation(dice, target, 0, 0);
+  stage.classList.add('is-land');
+  toss.classList.add('land');
+  shadow.classList.add('land');
+  spawnDiceConfetti(false);
+  await sleep(620);
+  toss.classList.remove('land');
+  shadow.classList.remove('land');
 }
 
 function prefersMotionOff(){
@@ -187,13 +361,8 @@ async function placeBet() {
   if (!amount || amount <= 0) { LovePage.toast('请输入金额'); return; }
   const btn = document.getElementById('betBtn');
   btn.disabled = true;
-  const stage = document.getElementById('diceStage');
-  const dice = document.getElementById('dice');
-  const lab = document.getElementById('diceResult');
-  stage.hidden = false;
-  lab.textContent = '摇骰中…';
-  renderDiceFace(dice, 1 + Math.floor(Math.random()*6));
-  if (!prefersMotionOff()) dice.classList.add('rolling');
+  const { stage, dice, lab } = diceEls();
+  startDiceSpin();
   try {
     const r = await LovePage.api('/api/betting/place', {
       method:'POST', headers:{'Content-Type':'application/json'},
@@ -207,16 +376,22 @@ async function placeBet() {
       const win = d.win === true || d.isWin === 1 || d.isWin === true || d.result === 'WIN';
       const payout = d.rewardAmount ?? d.payout ?? d.winAmount ?? amount;
       lab.textContent = (Number.isFinite(n) ? ('点数 ' + n + ' · ') : '') + (win ? '赢了' : '没中');
-      if (win) fxBurst(dice, ['💖','✨','★']);
+      lab.classList.toggle('is-win', !!win);
+      lab.classList.toggle('is-lose', !win);
+      if (win) {
+        stage.classList.add('is-win');
+        spawnDiceConfetti(true);
+        fxBurst(dice, ['💖','✨','★','🎉','💫','⭐']);
+      }
       LovePage.toast(win ? ('赢了！+' + payout) : ('没中，点数 ' + (point ?? '-')));
       await loadBalance(); await loadStats(); await loadHistory();
     } else {
-      dice.classList.remove('rolling');
+      clearDiceFx();
       lab.textContent = '';
       LovePage.toast(r.message || '押注失败');
     }
   } catch(e){
-    dice.classList.remove('rolling');
+    clearDiceFx();
     lab.textContent = '';
     LovePage.toast('网络错误');
   } finally { btn.disabled = false; }

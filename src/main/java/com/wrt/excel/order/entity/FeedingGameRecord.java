@@ -58,6 +58,12 @@ public class FeedingGameRecord implements Serializable {
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "Asia/Shanghai")
     private LocalDateTime createdAt;
 
+    /**
+     * 被喂方已读/已消费时间；为空表示尚未提示过。
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "Asia/Shanghai")
+    private LocalDateTime seenAt;
+
     @TableField(exist = false)
     private String feederNickname;
 

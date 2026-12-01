@@ -17,7 +17,7 @@ import java.time.ZoneId;
 import java.util.*;
 
 /**
- * 家人位置：上报 upsert + CHEF 家庭列表（含相对距离）
+ * 家人位置：上报 upsert + 同一家庭成员列表（含相对当前查看者的距离）
  */
 @Slf4j
 @Service
@@ -210,10 +210,10 @@ public class FamilyMemberLocationService {
     }
 
     /**
-     * CHEF 家庭成员位置列表。originLat/Lng 优先用调用方刚刷新的坐标，否则用库中 CHEF 最新点。
+     * 同一家庭成员位置列表。originLat/Lng 优先用当前查看者刚刷新的坐标，否则用其库中最新点。
      */
-    public List<Map<String, Object>> listFamilyForChef(Long familyId, Long chefUserId,
-                                                      Double originLat, Double originLng) {
+    public List<Map<String, Object>> listFamily(Long familyId, Long viewerUserId,
+                                               Double originLat, Double originLng) {
         Long fid = familyId != null ? familyId : AuthService.DEFAULT_FAMILY_ID;
         List<User> users = listFamilyUsers(fid);
         List<FamilyMemberLocation> locs = locationMapper.selectList(new LambdaQueryWrapper<FamilyMemberLocation>()
@@ -230,7 +230,7 @@ public class FamilyMemberLocationService {
         Double oLat = originLat;
         Double oLng = originLng;
         if (oLat == null || oLng == null) {
-            FamilyMemberLocation selfLoc = byUser.get(chefUserId);
+            FamilyMemberLocation selfLoc = byUser.get(viewerUserId);
             if (selfLoc != null) {
                 oLat = selfLoc.getLat();
                 oLng = selfLoc.getLng();
@@ -249,7 +249,7 @@ public class FamilyMemberLocationService {
             m.put("avatarUrl", readableAvatar(u.getAvatarUrl()));
             m.put("role", role);
             m.put("roleLabel", u.isChef() ? "做餐方" : "点单方");
-            m.put("self", Objects.equals(u.getId(), chefUserId));
+            m.put("self", Objects.equals(u.getId(), viewerUserId));
 
             FamilyMemberLocation loc = byUser.get(u.getId());
             if (loc == null || loc.getLat() == null || loc.getLng() == null) {

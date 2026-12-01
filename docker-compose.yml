@@ -1,4 +1,4 @@
-﻿version: '3.8'
+version: '3.8'
 
 services:
   # MySQL 数据库服务
@@ -48,6 +48,20 @@ services:
       TZ: Asia/Shanghai
       # 一句话点单；宿主机/发版环境导出 DEEPSEEK_API_KEY 后 compose 会传入容器
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      # WeChat MP (host .env / export); blank anniversary template skips quietly
+      WECHAT_ENABLED: ${WECHAT_ENABLED:-true}
+      WECHAT_APP_ID: ${WECHAT_APP_ID:-}
+      WECHAT_APP_SECRET: ${WECHAT_APP_SECRET:-}
+      WECHAT_TOKEN: ${WECHAT_TOKEN:-}
+      WECHAT_CHEF_OPENID: ${WECHAT_CHEF_OPENID:-}
+      WECHAT_ORDERER_OPENID: ${WECHAT_ORDERER_OPENID:-}
+      WECHAT_TEMPLATE_NEW_ORDER: ${WECHAT_TEMPLATE_NEW_ORDER:-}
+      WECHAT_TEMPLATE_STATUS: ${WECHAT_TEMPLATE_STATUS:-}
+      WECHAT_TEMPLATE_ANNIVERSARY: ${WECHAT_TEMPLATE_ANNIVERSARY:-}
+      WECHAT_TEMPLATE_TODO: ${WECHAT_TEMPLATE_TODO:-}
+      WECHAT_TEMPLATE_TASTE: ${WECHAT_TEMPLATE_TASTE:-}
+      WECHAT_TEMPLATE_QUIZ: ${WECHAT_TEMPLATE_QUIZ:-}
+      WECHAT_PAGE_BASE_URL: ${WECHAT_PAGE_BASE_URL:-}
     depends_on:
       mysql:
         condition: service_healthy

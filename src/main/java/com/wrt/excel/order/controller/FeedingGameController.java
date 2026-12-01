@@ -51,6 +51,16 @@ public class FeedingGameController {
         try {
             Long clientUid = gameData.get("userId") != null ? Long.valueOf(gameData.get("userId").toString()) : null;
             Long userId = AuthService.forceSessionUserId(session, clientUid);
+            FeedingGameRecord record;
+            if (isQuickFeed(gameData)) {
+                // 一键回喂：仍走本接口，分数由服务端写入，忽略客户端计分
+                record = feedingGameService.saveQuickFeed(userId);
+                result.put("code", 200);
+                result.put("message", "回喂成功");
+                result.put("data", record);
+                result.put("quickFeed", true);
+                return result;
+            }
             Integer score = Integer.valueOf(gameData.get("score").toString());
             Integer duration = Integer.valueOf(gameData.get("duration").toString());
             Object foodRaw = gameData.get("foodCount") != null ? gameData.get("foodCount") : gameData.get("eaten");
@@ -63,7 +73,7 @@ public class FeedingGameController {
             Object darkRaw = gameData.get("darkFoodCount");
             Integer darkFoodCount = darkRaw != null ? Integer.valueOf(darkRaw.toString()) : 0;
 
-            FeedingGameRecord record = new FeedingGameRecord();
+            record = new FeedingGameRecord();
             record.setUserId(userId);
             record.setScore(score);
             record.setDuration(duration);
@@ -140,5 +150,68 @@ public class FeedingGameController {
             result.put("message", e.getMessage());
         }
         return result;
+    }
+
+    /**
+     * 当前用户尚未看过的被喂记录（用于打开 App 时弹出「被喂了一口」）。
+     */
+    @GetMapping("/unread")
+    public Map<String, Object> unread(HttpSession session) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            Long userId = AuthService.forceSessionUserId(session, null);
+            List<FeedingGameRecord> items = feedingGameService.listUnreadReceived(userId, 10);
+            Map<String, Object> data = new HashMap<>();
+            data.put("items", items);
+            data.put("record", items.isEmpty() ? null : items.get(0));
+            data.put("count", items.size());
+            result.put("code", 200);
+            result.put("message", "success");
+            result.put("data", data);
+        } catch (Exception e) {
+            log.error("获取未读喂食失败", e);
+            result.put("code", 500);
+            result.put("message", e.getMessage());
+        }
+        return result;
+    }
+
+    /**
+     * 将被喂记录标记为已读/已消费，同一口只提示一次。
+     */
+    @PostMapping("/ack")
+    public Map<String, Object> ack(@RequestBody Map<String, Object> body, HttpSession session) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            Long userId = AuthService.forceSessionUserId(session, null);
+            Object idRaw = body != null ? body.get("id") : null;
+            if (idRaw == null) {
+                result.put("code", 400);
+                result.put("message", "缺少 id");
+                return result;
+            }
+            Long id = Long.valueOf(idRaw.toString());
+            feedingGameService.ackReceived(userId, id);
+            result.put("code", 200);
+            result.put("message", "已读");
+        } catch (IllegalArgumentException e) {
+            result.put("code", 400);
+            result.put("message", e.getMessage());
+        } catch (Exception e) {
+            log.error("标记喂食已读失败", e);
+            result.put("code", 500);
+            result.put("message", e.getMessage());
+        }
+        return result;
+    }
+
+    private static boolean isQuickFeed(Map<String, Object> gameData) {
+        if (gameData == null) return false;
+        Object v = gameData.get("quickFeed");
+        if (v == null) v = gameData.get("oneBite");
+        if (v == null) return false;
+        if (v instanceof Boolean) return (Boolean) v;
+        String s = v.toString().trim();
+        return "true".equalsIgnoreCase(s) || "1".equals(s) || "yes".equalsIgnoreCase(s);
     }
 }

@@ -208,6 +208,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   handleHomeQueryParams();
   const ok = await ensureAuth();
   if (!ok) return;
+  try { if (window.LovePage && LovePage.checkFedInbox) LovePage.checkFedInbox(); } catch (e) {}
   applyRoleUI();
   loadXiaobuPlayAvatar();
   loadCoin();
@@ -789,6 +790,47 @@ function selectCategory(id) {
   filterAndRender();
 }
 
+let todayTasteMatch = null;
+
+function ensureTastePinStyle() {
+  if (document.getElementById('tastePinStyle')) return;
+  const css = document.createElement('style');
+  css.id = 'tastePinStyle';
+  css.textContent = '.taste-pin-banner{margin:0 0 10px;padding:10px 12px;border-radius:14px;background:#FFF4F7;border:1px solid var(--rose-line,#F3D5DC);display:flex;flex-direction:column;gap:2px}.taste-pin-banner[hidden]{display:none}.taste-pin-banner strong{font-size:13px}.taste-pin-banner span{font-size:12px;color:var(--muted,#6b6466)}.dish-card.is-taste-pin{box-shadow:0 0 0 2px rgba(232,90,122,.18)}';
+  document.head.appendChild(css);
+}
+
+async function loadTastePin() {
+  try {
+    const r = await api('/api/taste/match-today');
+    todayTasteMatch = (r && r.code === 200 && r.data) ? r.data : null;
+  } catch (e) {
+    todayTasteMatch = null;
+  }
+  renderTastePinBanner();
+}
+
+function renderTastePinBanner() {
+  ensureTastePinStyle();
+  const box = document.getElementById('tastePinBanner');
+  if (!box) return;
+  const d = todayTasteMatch;
+  if (!d || !d.matched || !d.taste) {
+    box.hidden = true;
+    box.innerHTML = '';
+    return;
+  }
+  box.hidden = false;
+  box.innerHTML = '<strong>今日口味 · ' + escapeHtml(d.taste) + '</strong>' +
+    '<span>' + escapeHtml(d.message || ('对应菜已置顶')) + '</span>';
+}
+
+function isTastePinnedDish(d) {
+  if (!todayTasteMatch || !todayTasteMatch.matched || !d) return false;
+  const ids = todayTasteMatch.pinnedDishIds || [];
+  return ids.some(function (id) { return Number(id) === Number(d.id); });
+}
+
 async function loadDishes() {
   const list = document.getElementById('dishList');
   list.innerHTML = loadingHtml('加载菜品中…');
@@ -797,6 +839,7 @@ async function loadDishes() {
     if (r.code === 200) {
       allDishes = r.data || [];
       await loadFavoriteIds();
+      await loadTastePin();
       filterAndRender();
     } else {
       list.innerHTML = emptyHtml('😢', '加载失败', r.message || '请稍后重试');
@@ -833,6 +876,15 @@ function filterAndRender() {
       (d.tags && d.tags.toLowerCase().includes(kw))
     );
   }
+  if (todayTasteMatch && todayTasteMatch.matched) {
+    const pinned = [];
+    const rest = [];
+    list.forEach(function (d) {
+      (isTastePinnedDish(d) ? pinned : rest).push(d);
+    });
+    list = pinned.concat(rest);
+  }
+  renderTastePinBanner();
   renderDishes(list);
 }
 
@@ -846,6 +898,7 @@ function renderDishes(dishes) {
     const tags = [];
     if (d.isSignature) tags.push('<span class="tag sig">拿手</span>');
     if (d.isNew) tags.push('<span class="tag new">新品</span>');
+    if (isTastePinnedDish(d)) tags.push('<span class="tag rec">今日口味</span>');
     if (d.isRecommended) tags.push('<span class="tag rec">推荐</span>');
     if (d.tags) {
       String(d.tags).split(/[,，]/).filter(Boolean).slice(0, 3).forEach(t => {
@@ -859,7 +912,7 @@ function renderDishes(dishes) {
     const sold = d.isSoldOut ? '<div class="sold-out">售罄</div>' : '';
     const pt = escapeHtml(d.priceType || '爱心币');
     return (
-      '<article class="dish-card' + (d.isSoldOut ? ' is-sold' : '') + '">' +
+      '<article class="dish-card' + (d.isSoldOut ? ' is-sold' : '') + (isTastePinnedDish(d) ? ' is-taste-pin' : '') + '">' +
         '<div class="dish-img-wrap">' + img + sold + '</div>' +
         '<div class="dish-body">' +
           '<div class="dish-name">' + escapeHtml(d.name) + '</div>' +

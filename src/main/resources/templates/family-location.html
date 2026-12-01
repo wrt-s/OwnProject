@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#FCE8EE">
 <title>家人位置 · 布布大厨</title>
-<link rel="stylesheet" href="/css/love.css?v=bubu-ui1">
+<link rel="stylesheet" href="/css/love.css?v=bubu-ui3">
 <style>
 .loc-fetch-meta {
   font-size: 11px;
@@ -204,7 +204,7 @@
   </main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/js/love-page.js?v=bubu-ui1"></script>
+<script src="/js/love-page.js?v=bubu-ui6"></script>
 <script>
 let lastOrigin = null;
 let lastFetchedAt = null;
@@ -562,7 +562,7 @@ async function refreshAll() {
 }
 
 (async function () {
-  const u = await LovePage.ready();
+  const u = await LovePage.ready({ chefOnly: true, denied: 'location', message: '仅做餐方可查看家人位置' });
   if (!u) return;
   trailDay = fmtDay(todayDay());
   updateTrailNav();

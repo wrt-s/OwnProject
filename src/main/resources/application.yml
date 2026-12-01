@@ -1,4 +1,4 @@
-﻿server:
+server:
   port: 8088
   servlet:
     session:
@@ -122,6 +122,20 @@ love:
     secret: ${LOVE_REMEMBER_SECRET:CHANGE_ME_REMEMBER_SECRET}
   upload:
     dir: uploads
+  rate-limit:
+    login:
+      phone-max-failures: 5
+      ip-max-failures: 20
+      window-minutes: 10
+    chat:
+      requests-per-minute: 20
+      requests-per-hour: 80
+  app:
+    version-code: 13
+    version-name: 1.1.2-bubu
+    apk-url: http://47.102.84.75/uploads/apk/Love-1.1.2-bubu.apk
+    force-update: false
+    changelog: 布布大厨 1.1.2：主入口 80 端口；成就改版。
 # DeepSeek 一句话点单（OpenAI 兼容 Chat Completions）
 # 环境变量 DEEPSEEK_API_KEY；未配置时接口返回明确错误，不会假加购
 deepseek:
@@ -140,6 +154,8 @@ wechat:
   orderer-openid: ${WECHAT_ORDERER_OPENID:}
   template-new-order: ${WECHAT_TEMPLATE_NEW_ORDER:}
   template-status: ${WECHAT_TEMPLATE_STATUS:}
+  template-anniversary: ${WECHAT_TEMPLATE_ANNIVERSARY:}
+  template-todo: ${WECHAT_TEMPLATE_TODO:}
 
 # 高德 Web 服务 Key（逆地理）；未配置时家人位置只显示经纬度
 amap:

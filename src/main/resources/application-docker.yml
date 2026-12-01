@@ -89,6 +89,14 @@ love:
     secret: ${LOVE_REMEMBER_SECRET:LoveRememberMeKey2024Private}
   upload:
     dir: uploads
+  rate-limit:
+    login:
+      phone-max-failures: 5
+      ip-max-failures: 20
+      window-minutes: 10
+    chat:
+      requests-per-minute: 20
+      requests-per-hour: 80
 
 # WeChat MP 测试号（密钥仅来自环境变量，勿把 secret 写进仓库）
 wechat:
@@ -100,6 +108,8 @@ wechat:
   orderer-openid: ${WECHAT_ORDERER_OPENID:}
   template-new-order: ${WECHAT_TEMPLATE_NEW_ORDER:}
   template-status: ${WECHAT_TEMPLATE_STATUS:}
+  template-anniversary: ${WECHAT_TEMPLATE_ANNIVERSARY:}
+  template-todo: ${WECHAT_TEMPLATE_TODO:}
 
 # 高德 Web 服务 Key（逆地理）；未配置时家人位置只显示经纬度
 amap:
