@@ -54,3 +54,7 @@ _patches/
 upload_jar.py
 _remote_cmds.sh
 agent-tools/
+
+### 构建产物（发行包不入库） ###
+*.apk
+*.aab
