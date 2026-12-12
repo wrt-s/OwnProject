@@ -63,6 +63,8 @@ services:
       WECHAT_TEMPLATE_TASTE: ${WECHAT_TEMPLATE_TASTE:-}
       WECHAT_TEMPLATE_QUIZ: ${WECHAT_TEMPLATE_QUIZ:-}
       WECHAT_PAGE_BASE_URL: ${WECHAT_PAGE_BASE_URL:-}
+      # 一二布布图库目录（容器内路径，宿主机目录通过 ./gallery 挂载进来）
+      LOVE_GALLERY_DIR: /gallery
     depends_on:
       mysql:
         condition: service_healthy
@@ -71,6 +73,7 @@ services:
     volumes:
       - ./target/excel-1.0.0.jar:/app/excel.jar
       - app-logs:/app/logs
+      - ./gallery:/gallery
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
       interval: 30s

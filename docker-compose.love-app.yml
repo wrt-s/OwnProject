@@ -11,10 +11,12 @@ services:
     environment:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/love_app?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
       SPRING_DATASOURCE_USERNAME: root
-      SPRING_DATASOURCE_PASSWORD: '${SPRING_DATASOURCE_PASSWORD:-}'
+      # 密码只从宿主机 env / .env 注入，勿把明文写进仓库
+      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-}
       JAVA_OPTS: "-Xms128m -Xmx384m -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -Dserver.port=8080"
       SERVER_PORT: "8080"
       TZ: Asia/Shanghai
+      LOVE_GALLERY_DIR: /gallery
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       AMAP_WEB_KEY: ${AMAP_WEB_KEY:-}
       WECHAT_ENABLED: ${WECHAT_ENABLED:-true}
@@ -34,6 +36,7 @@ services:
     volumes:
       - ./runtime-love.jar:/app/excel.jar
       - ./uploads:/app/uploads
+      - ./gallery:/gallery
     networks:
       - excel_love-order-network
 
