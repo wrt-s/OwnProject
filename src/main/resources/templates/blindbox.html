@@ -154,8 +154,8 @@
           <div class="bb-prize" id="bbPrizePop" aria-hidden="true">🎁</div>
         </div>
       </div>
-      <div id="boxHint" style="color:var(--muted);font-size:13px;margin-bottom:14px">消耗爱心币开启一次，抽中有 8 折优惠</div>
-      <div class="lp-field" style="text-align:left;color:var(--muted);font-size:13px">固定消耗 <b>30</b> 爱心币（服务端计价，不可改）。爱心币 / 亲亲 / 抱抱都按各自数量打 8 折，不跨类型折算。</div>
+      <div id="boxHint" style="color:var(--muted);font-size:13px;margin-bottom:14px">免费开启一次，抽中有 8 折优惠</div>
+      <div class="lp-field" style="text-align:left;color:var(--muted);font-size:13px">开启不消耗爱心币。抽中后 24 小时内下单，爱心币 / 亲亲 / 抱抱都按各自数量打 8 折，不跨类型折算（仅该道菜 1 份，仅本人一次有效）。</div>
       <button class="lp-btn block" id="openBtn" type="button" onclick="openBlindBox()">开启盲盒</button>
     </div>
     <div class="lp-card">
@@ -235,8 +235,7 @@ function renderHistory(){
     } else {
       priceLine = '💖 ' + (orig ?? '-');
     }
-    const cost = h.costCoins ?? h.cost ?? '-';
-    return `<div class="lp-item"><div class="row"><span class="title">${LovePage.escapeHtml(name)}</span><span class="meta">${LovePage.escapeHtml(time)}</span></div><div class="meta">${LovePage.escapeHtml(priceLine)} · 花费 ${cost}</div><div class="meta">${LovePage.escapeHtml(promoStatus(h))}</div></div>`;
+    return `<div class="lp-item"><div class="row"><span class="title">${LovePage.escapeHtml(name)}</span><span class="meta">${LovePage.escapeHtml(time)}</span></div><div class="meta">${LovePage.escapeHtml(priceLine)}</div><div class="meta">${LovePage.escapeHtml(promoStatus(h))}</div></div>`;
   }).join('');
 }
 
@@ -306,7 +305,6 @@ async function playOpenFx(box){
 }
 async function openBlindBox(){
   const btn = document.getElementById('openBtn');
-  const cost = 30;
   btn.disabled = true; btn.textContent = '开启中…';
   const box = document.getElementById('bbBox');
   resetBoxFx();
@@ -316,7 +314,7 @@ async function openBlindBox(){
     const r = await LovePage.api('/api/blindbox/draw', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId, cost })
+      body: JSON.stringify({ userId })
     });
     if (r.code === 200 && r.data) {
       lastDish = r.data;
@@ -335,7 +333,7 @@ async function openBlindBox(){
         + '\n原价 ' + priceText(lastPromo.originalPrice, type)
         + ' → 8折 ' + priceText(lastPromo.discountPrice, type)
         + '\n有效期至 ' + fmtTime(lastPromo.expiresAt)
-        + '（花费 ' + (r.cost||cost) + ' 爱心币）';
+        + '\n（免费开启）';
       document.getElementById('bbMsg').textContent = msg;
       document.getElementById('bbModal').classList.add('show');
       await loadHistory();

@@ -45,13 +45,26 @@ public class OperationLogService {
     }
 
     /**
+     * 施加家庭范围过滤：日志的 user_id 必须属于 allowedUserIds。
+     * allowedUserIds 为空时按"无可见成员"处理（加不可能条件），避免越权看到全表。
+     */
+    private void applyFamilyScope(LambdaQueryWrapper<OperationLog> wrapper, List<Long> allowedUserIds) {
+        if (allowedUserIds == null || allowedUserIds.isEmpty()) {
+            wrapper.eq(OperationLog::getId, -1L);
+            return;
+        }
+        wrapper.in(OperationLog::getUserId, allowedUserIds);
+    }
+
+    /**
      * 查询操作日志列表
      */
-    public List<OperationLog> getLogList(Integer pageNum, Integer pageSize, String module, 
+    public List<OperationLog> getLogList(Integer pageNum, Integer pageSize, String module,
                                          String operationType, Long userId,
-                                         String startTime, String endTime) {
+                                         String startTime, String endTime, List<Long> allowedUserIds) {
         LambdaQueryWrapper<OperationLog> wrapper = new LambdaQueryWrapper<>();
-        
+        applyFamilyScope(wrapper, allowedUserIds);
+
         if (module != null && !module.isEmpty()) {
             wrapper.like(OperationLog::getModule, module);
         }
@@ -84,31 +97,41 @@ public class OperationLogService {
     /**
      * 根据ID查询操作日志
      */
-    public OperationLog getLogById(Long id) {
-        return operationLogMapper.selectById(id);
+    public OperationLog getLogById(Long id, List<Long> allowedUserIds) {
+        LambdaQueryWrapper<OperationLog> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(OperationLog::getId, id);
+        applyFamilyScope(wrapper, allowedUserIds);
+        return operationLogMapper.selectOne(wrapper);
     }
 
     /**
-     * 删除操作日志
+     * 删除操作日志（仅可删自己家庭的）
      */
-    public void deleteLog(Long id) {
-        operationLogMapper.deleteById(id);
+    public void deleteLog(Long id, List<Long> allowedUserIds) {
+        LambdaQueryWrapper<OperationLog> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(OperationLog::getId, id);
+        applyFamilyScope(wrapper, allowedUserIds);
+        operationLogMapper.delete(wrapper);
     }
 
     /**
-     * 清空操作日志
+     * 清空操作日志（仅清空自己家庭的；管理员无家庭概念时由调用方传全量）
      */
-    public void clearLogs() {
-        operationLogMapper.delete(null);
+    public void clearLogs(List<Long> allowedUserIds) {
+        if (allowedUserIds == null || allowedUserIds.isEmpty()) return;
+        LambdaQueryWrapper<OperationLog> wrapper = new LambdaQueryWrapper<>();
+        wrapper.in(OperationLog::getUserId, allowedUserIds);
+        operationLogMapper.delete(wrapper);
     }
 
     /**
      * 统计操作日志数量
      */
     public Long countLogs(String module, String operationType, Long userId,
-                         String startTime, String endTime) {
+                         String startTime, String endTime, List<Long> allowedUserIds) {
         LambdaQueryWrapper<OperationLog> wrapper = new LambdaQueryWrapper<>();
-        
+        applyFamilyScope(wrapper, allowedUserIds);
+
         if (module != null && !module.isEmpty()) {
             wrapper.like(OperationLog::getModule, module);
         }
@@ -135,9 +158,10 @@ public class OperationLogService {
     /**
      * 获取操作类型统计
      */
-    public Map<String, Object> getOperationTypeStats(String startTime, String endTime) {
+    public Map<String, Object> getOperationTypeStats(String startTime, String endTime, List<Long> allowedUserIds) {
         LambdaQueryWrapper<OperationLog> wrapper = new LambdaQueryWrapper<>();
-        
+        applyFamilyScope(wrapper, allowedUserIds);
+
         // 时间范围筛选
         if (startTime != null && !startTime.isEmpty()) {
             wrapper.ge(OperationLog::getOperationTime, LocalDateTime.parse(startTime));
@@ -165,11 +189,12 @@ public class OperationLogService {
     /**
      * 获取近7天操作趋势
      */
-    public Map<String, Object> getOperationTrendStats() {
+    public Map<String, Object> getOperationTrendStats(List<Long> allowedUserIds) {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime sevenDaysAgo = now.minusDays(7);
-        
+
         LambdaQueryWrapper<OperationLog> wrapper = new LambdaQueryWrapper<>();
+        applyFamilyScope(wrapper, allowedUserIds);
         wrapper.ge(OperationLog::getOperationTime, sevenDaysAgo);
         wrapper.le(OperationLog::getOperationTime, now);
         
@@ -201,9 +226,10 @@ public class OperationLogService {
     /**
      * 获取模块分布统计
      */
-    public Map<String, Object> getModuleDistributionStats(String startTime, String endTime) {
+    public Map<String, Object> getModuleDistributionStats(String startTime, String endTime, List<Long> allowedUserIds) {
         LambdaQueryWrapper<OperationLog> wrapper = new LambdaQueryWrapper<>();
-        
+        applyFamilyScope(wrapper, allowedUserIds);
+
         // 时间范围筛选
         if (startTime != null && !startTime.isEmpty()) {
             wrapper.ge(OperationLog::getOperationTime, LocalDateTime.parse(startTime));
@@ -231,9 +257,10 @@ public class OperationLogService {
     /**
      * 获取成功率统计
      */
-    public Map<String, Object> getSuccessRateStats(String startTime, String endTime) {
+    public Map<String, Object> getSuccessRateStats(String startTime, String endTime, List<Long> allowedUserIds) {
         LambdaQueryWrapper<OperationLog> wrapper = new LambdaQueryWrapper<>();
-        
+        applyFamilyScope(wrapper, allowedUserIds);
+
         // 时间范围筛选
         if (startTime != null && !startTime.isEmpty()) {
             wrapper.ge(OperationLog::getOperationTime, LocalDateTime.parse(startTime));
@@ -257,9 +284,10 @@ public class OperationLogService {
     /**
      * 获取综合统计数据
      */
-    public OperationLogStatsDTO getComprehensiveStats(String startTime, String endTime) {
+    public OperationLogStatsDTO getComprehensiveStats(String startTime, String endTime, List<Long> allowedUserIds) {
         LambdaQueryWrapper<OperationLog> wrapper = new LambdaQueryWrapper<>();
-        
+        applyFamilyScope(wrapper, allowedUserIds);
+
         // 时间范围筛选
         if (startTime != null && !startTime.isEmpty()) {
             wrapper.ge(OperationLog::getOperationTime, LocalDateTime.parse(startTime));
@@ -308,9 +336,10 @@ public class OperationLogService {
     /**
      * 获取TOP用户操作统计
      */
-    public List<UserOperationStatsDTO> getTopUserStats(int topN, String startTime, String endTime) {
+    public List<UserOperationStatsDTO> getTopUserStats(int topN, String startTime, String endTime, List<Long> allowedUserIds) {
         LambdaQueryWrapper<OperationLog> wrapper = new LambdaQueryWrapper<>();
-        
+        applyFamilyScope(wrapper, allowedUserIds);
+
         // 时间范围筛选
         if (startTime != null && !startTime.isEmpty()) {
             wrapper.ge(OperationLog::getOperationTime, LocalDateTime.parse(startTime));
@@ -361,9 +390,10 @@ public class OperationLogService {
     /**
      * 获取高频操作统计
      */
-    public Map<String, Object> getHighFrequencyOperations(String startTime, String endTime) {
+    public Map<String, Object> getHighFrequencyOperations(String startTime, String endTime, List<Long> allowedUserIds) {
         LambdaQueryWrapper<OperationLog> wrapper = new LambdaQueryWrapper<>();
-        
+        applyFamilyScope(wrapper, allowedUserIds);
+
         // 时间范围筛选
         if (startTime != null && !startTime.isEmpty()) {
             wrapper.ge(OperationLog::getOperationTime, LocalDateTime.parse(startTime));
@@ -404,8 +434,9 @@ public class OperationLogService {
     /**
      * 获取异常操作统计（失败的操作）
      */
-    public Map<String, Object> getAbnormalOperations(String startTime, String endTime) {
+    public Map<String, Object> getAbnormalOperations(String startTime, String endTime, List<Long> allowedUserIds) {
         LambdaQueryWrapper<OperationLog> wrapper = new LambdaQueryWrapper<>();
+        applyFamilyScope(wrapper, allowedUserIds);
         wrapper.eq(OperationLog::getStatus, 0); // 只查询失败的操作
         
         // 时间范围筛选

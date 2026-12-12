@@ -955,6 +955,8 @@ function ensureTastePinStyle() {
   document.head.appendChild(css);
 }
 
+let periodFriendlyTip = null;
+
 async function loadTastePin() {
   try {
     const r = await api('/api/taste/match-today');
@@ -963,6 +965,38 @@ async function loadTastePin() {
     todayTasteMatch = null;
   }
   renderTastePinBanner();
+  await loadPeriodFriendlyTip();
+}
+
+async function loadPeriodFriendlyTip() {
+  try {
+    const r = await api('/api/period/friendly-tip');
+    periodFriendlyTip = (r && r.code === 200 && r.data) ? r.data : null;
+  } catch (e) {
+    periodFriendlyTip = null;
+  }
+  renderPeriodFriendlyBanner();
+}
+
+function renderPeriodFriendlyBanner() {
+  ensureTastePinStyle();
+  const box = document.getElementById('periodFriendlyBanner');
+  if (!box) return;
+  const d = periodFriendlyTip;
+  if (!d || !d.active) {
+    box.hidden = true;
+    box.innerHTML = '';
+    return;
+  }
+  box.hidden = false;
+  box.innerHTML = '<strong>经期友好</strong><span>' + escapeHtml(d.message || '偏清淡暖胃更舒服') +
+    ' <a href="/period" style="color:inherit;font-weight:700">打开小本</a></span>';
+}
+
+function isPeriodFriendlyDish(d) {
+  if (!periodFriendlyTip || !periodFriendlyTip.active || !d) return false;
+  const ids = periodFriendlyTip.dishIds || [];
+  return ids.some(function (id) { return Number(id) === Number(d.id); });
 }
 
 function renderTastePinBanner() {
@@ -1027,6 +1061,7 @@ function filterAndRender(opts) {
     list = list.filter(function (d) { return dishMatchesKeyword(d, kw); });
   }
   renderTastePinBanner();
+  renderPeriodFriendlyBanner();
   renderDishes(list);
   if (keepScroll && box) box.scrollTop = prevScroll;
 }
@@ -1036,6 +1071,7 @@ function renderDishCard(d) {
   if (d.isSignature) tags.push('<span class="tag sig">拿手</span>');
   if (d.isNew) tags.push('<span class="tag new">新品</span>');
   if (isTastePinnedDish(d)) tags.push('<span class="tag rec">今日口味</span>');
+  if (isPeriodFriendlyDish(d)) tags.push('<span class="tag rec">经期友好</span>');
   if (d.isRecommended) tags.push('<span class="tag rec">推荐</span>');
   if (d.tags) {
     String(d.tags).split(/[,，]/).filter(Boolean).slice(0, 3).forEach(t => {

@@ -20,6 +20,9 @@ public class BettingController {
     
     @Autowired
     private BettingService bettingService;
+
+    @Autowired
+    private AuthService authService;
     
     @PostMapping("/place")
     public Map<String, Object> placeBet(@RequestBody Map<String, Object> params, HttpSession session) {
@@ -69,7 +72,7 @@ public class BettingController {
     public Map<String, Object> getHistory(@PathVariable Long userId, HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
-            Long uid = AuthService.resolveTargetUserId(session, userId);
+            Long uid = authService.resolveTargetUserId(session, userId);
             var history = bettingService.getUserBettingHistory(uid);
             result.put("code", 200);
             result.put("message", "success");
@@ -86,7 +89,7 @@ public class BettingController {
     public Map<String, Object> getStats(@PathVariable Long userId, HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
-            Long uid = AuthService.resolveTargetUserId(session, userId);
+            Long uid = authService.resolveTargetUserId(session, userId);
             var stats = bettingService.getUserBettingStats(uid);
             result.put("code", 200);
             result.put("message", "success");

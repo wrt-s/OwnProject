@@ -49,3 +49,8 @@ pro.env
 *.p12
 uploads/
 _patches/
+
+### 运维脚本与临时产物（含服务器凭据，勿提交） ###
+upload_jar.py
+_remote_cmds.sh
+agent-tools/

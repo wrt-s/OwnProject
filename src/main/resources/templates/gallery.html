@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#FCE8EE">
+<title>布布图库 · 布布大厨</title>
+<link rel="stylesheet" href="/css/love.css?v=bubu-ui2">
+<style>
+.gal-hero { display:flex;align-items:center;justify-content:space-between;padding:2px 0 10px; }
+.gal-hero .t { font-size:13px;color:var(--muted,#9A9295); }
+.gal-grid {
+  display:grid; grid-template-columns:repeat(3,1fr); gap:8px;
+}
+@media (min-width:360px){ .gal-grid{ grid-template-columns:repeat(3,1fr); } }
+.gal-cell {
+  position:relative; aspect-ratio:1/1; border-radius:12px; overflow:hidden;
+  background:#F7F4F5; border:1px solid var(--rose-line,#F3D5DC); cursor:pointer;
+}
+.gal-cell img { width:100%;height:100%;object-fit:cover;display:block; }
+.gal-cell .gif-tag {
+  position:absolute;left:6px;top:6px;font-size:10px;font-weight:700;
+  background:rgba(232,90,122,.9);color:#fff;padding:2px 6px;border-radius:999px;
+}
+.gal-empty { text-align:center;padding:60px 20px;color:var(--muted,#9A9295);font-size:14px; }
+.gal-pager {
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  margin-top:16px;padding-bottom:8px;flex-wrap:wrap;
+}
+.gal-pager button {
+  min-width:38px;height:36px;padding:0 10px;border-radius:10px;
+  border:1px solid var(--rose-line,#F3D5DC);background:#fff;
+  color:var(--text,#2C292A);font-size:13px;cursor:pointer;
+}
+.gal-pager button:disabled { opacity:.4;cursor:default; }
+.gal-pager button.active { background:#E85A7A;color:#fff;border-color:#E85A7A;font-weight:700; }
+.gal-pager .info { font-size:12px;color:var(--muted,#9A9295);width:100%;text-align:center;margin-top:4px; }
+.gal-size {
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  font-size:12px;color:var(--muted,#9A9295);margin-bottom:10px;
+}
+.gal-size select {
+  border:1px solid var(--rose-line,#F3D5DC);border-radius:8px;
+  padding:4px 8px;font-size:12px;background:#fff;color:var(--text,#2C292A);
+}
+.gal-refresh {
+  border:1px solid var(--rose-line,#F3D5DC);background:#fff;color:#E85A7A;
+  font-size:12px;font-weight:700;border-radius:999px;padding:6px 12px;cursor:pointer;
+}
+.lightbox {
+  position:fixed;inset:0;background:rgba(20,16,18,.94);z-index:100;
+  display:none;flex-direction:column;align-items:center;justify-content:center;
+  padding:16px;
+}
+.lightbox.show { display:flex; }
+.lightbox img { max-width:100%;max-height:78vh;object-fit:contain;border-radius:8px; }
+.lightbox .bar {
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  width:100%;max-width:520px;color:#FCE8EE;font-size:13px;margin-top:14px;
+}
+.lightbox .bar button {
+  background:rgba(255,255,255,.12);border:none;color:#fff;border-radius:10px;
+  min-width:40px;height:38px;font-size:16px;cursor:pointer;
+}
+.lightbox .bar button:disabled { opacity:.35;cursor:default; }
+.lightbox .name { flex:1;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.lightbox .close {
+  position:absolute;top:16px;right:18px;background:rgba(255,255,255,.14);
+  border:none;color:#fff;width:36px;height:36px;border-radius:50%;font-size:20px;cursor:pointer;
+}
+</style>
+</head>
+<body>
+<div class="app subpage">
+  <header class="sub-header">
+    <button type="button" class="back-btn" onclick="LovePage.back('/')" aria-label="返回">‹</button>
+    <div class="sub-title">布布图库</div>
+    <button type="button" class="gal-refresh" onclick="refreshGallery()" style="margin-left:auto">🔄 刷新</button>
+  </header>
+  <main class="sub-body">
+    <div class="gal-hero">
+      <div class="t" id="galTotal">加载中…</div>
+    </div>
+    <div class="gal-size">
+      每页
+      <select id="sizeSelect" onchange="changeSize()">
+        <option value="12">12</option>
+        <option value="24" selected>24</option>
+        <option value="36">36</option>
+        <option value="60">60</option>
+      </select>
+      张
+    </div>
+    <div class="gal-grid" id="galGrid"></div>
+    <div class="gal-empty" id="galEmpty" style="display:none">图库还没有图片</div>
+    <div class="gal-pager" id="galPager"></div>
+  </main>
+</div>
+
+<div class="lightbox" id="lightbox">
+  <button class="close" onclick="closeLightbox()" aria-label="关闭">×</button>
+  <img id="lbImg" alt="图片预览">
+  <div class="bar">
+    <button onclick="lbPrev()" aria-label="上一张">‹</button>
+    <div class="name" id="lbName"></div>
+    <button onclick="lbNext()" aria-label="下一张">›</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="/js/love-page.js?v=bubu-ui6"></script>
+<script>
+let state = { page:1, size:24, total:0, pages:0, list:[] };
+let lbIndex = -1;
+
+function imgUrl(id) { return '/api/gallery/image?id=' + encodeURIComponent(id); }
+function displayName(d) {
+  let n = d.name || d.fileName || '图片';
+  if (n.length > 18) n = n.slice(0, 18) + '…';
+  return n;
+}
+
+function renderGrid() {
+  const grid = document.getElementById('galGrid');
+  const empty = document.getElementById('galEmpty');
+  grid.innerHTML = '';
+  if (!state.list.length) { empty.style.display = 'block'; return; }
+  empty.style.display = 'none';
+  state.list.forEach((d, i) => {
+    const cell = document.createElement('div');
+    cell.className = 'gal-cell';
+    cell.onclick = () => openLightbox(i);
+    const img = document.createElement('img');
+    img.loading = 'lazy';
+    img.src = imgUrl(d.id);
+    img.alt = d.name || '';
+    cell.appendChild(img);
+    if (d.animated) {
+      const tag = document.createElement('span');
+      tag.className = 'gif-tag';
+      tag.textContent = 'GIF';
+      cell.appendChild(tag);
+    }
+    grid.appendChild(cell);
+  });
+}
+
+function renderPager() {
+  const box = document.getElementById('galPager');
+  box.innerHTML = '';
+  if (state.pages <= 1) {
+    const info = document.createElement('div');
+    info.className = 'info';
+    info.textContent = '共 ' + state.total + ' 张';
+    box.appendChild(info);
+    return;
+  }
+  const prev = document.createElement('button');
+  prev.textContent = '‹ 上一页';
+  prev.disabled = state.page <= 1;
+  prev.onclick = () => gotoPage(state.page - 1);
+  box.appendChild(prev);
+
+  const win = 2;
+  let start = Math.max(1, state.page - win);
+  let end = Math.min(state.pages, state.page + win);
+  if (state.page <= win + 1) end = Math.min(state.pages, 2 * win + 1);
+  if (state.page >= state.pages - win) start = Math.max(1, state.pages - 2 * win);
+  for (let p = start; p <= end; p++) {
+    const b = document.createElement('button');
+    b.textContent = String(p);
+    if (p === state.page) b.className = 'active';
+    b.onclick = () => gotoPage(p);
+    box.appendChild(b);
+  }
+
+  const next = document.createElement('button');
+  next.textContent = '下一页 ›';
+  next.disabled = state.page >= state.pages;
+  next.onclick = () => gotoPage(state.page + 1);
+  box.appendChild(next);
+
+  const info = document.createElement('div');
+  info.className = 'info';
+  info.textContent = '第 ' + state.page + ' / ' + state.pages + ' 页 · 共 ' + state.total + ' 张';
+  box.appendChild(info);
+}
+
+async function loadPage() {
+  const r = await LovePage.api('/api/gallery/list?page=' + state.page + '&size=' + state.size);
+  if (r.code !== 200 || !r.data) { LovePage.toast(r.message || '加载失败'); return; }
+  state.total = r.data.total;
+  state.pages = r.data.pages;
+  state.list = r.data.list || [];
+  document.getElementById('galTotal').textContent = '共 ' + state.total + ' 张图片';
+  if (state.page > state.pages && state.pages > 0) {
+    state.page = state.pages;
+    await loadPage();
+    return;
+  }
+  renderGrid();
+  renderPager();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function gotoPage(p) {
+  if (p < 1 || p > state.pages || p === state.page) return;
+  state.page = p;
+  loadPage();
+}
+function changeSize() {
+  state.size = Number(document.getElementById('sizeSelect').value) || 24;
+  state.page = 1;
+  loadPage();
+}
+async function refreshGallery() {
+  LovePage.toast('正在刷新图库…');
+  const r = await LovePage.api('/api/gallery/refresh', { method: 'POST' });
+  if (r.code === 200) { LovePage.toast('图库已刷新'); state.page = 1; await loadPage(); }
+  else LovePage.toast(r.message || '刷新失败');
+}
+
+function openLightbox(i) {
+  const d = state.list[i];
+  if (!d) return;
+  lbIndex = i;
+  paintLightbox();
+  document.getElementById('lightbox').classList.add('show');
+}
+function paintLightbox() {
+  const d = state.list[lbIndex];
+  document.getElementById('lbImg').src = imgUrl(d.id);
+  document.getElementById('lbName').textContent = (lbIndex + 1) + ' / ' + state.list.length + ' · ' + (d.name || d.fileName);
+}
+function lbPrev() { if (lbIndex > 0) { lbIndex--; paintLightbox(); } }
+function lbNext() { if (lbIndex < state.list.length - 1) { lbIndex++; paintLightbox(); } }
+function closeLightbox() { document.getElementById('lightbox').classList.remove('show'); lbIndex = -1; }
+document.getElementById('lightbox').addEventListener('click', e => { if (e.target.id === 'lightbox') closeLightbox(); });
+document.addEventListener('keydown', e => {
+  if (!document.getElementById('lightbox').classList.contains('show')) return;
+  if (e.key === 'Escape') closeLightbox();
+  else if (e.key === 'ArrowLeft') lbPrev();
+  else if (e.key === 'ArrowRight') lbNext();
+});
+
+(async function () {
+  const u = await LovePage.ready({ chefOnly: false });
+  if (!u) return;
+  await loadPage();
+})();
+</script>
+</body>
+</html>

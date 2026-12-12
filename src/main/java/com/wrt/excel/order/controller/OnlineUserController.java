@@ -179,12 +179,13 @@ public class OnlineUserController {
     }
 
     @GetMapping("/stats")
-    public Map<String, Object> getOnlineStats() {
+    public Map<String, Object> getOnlineStats(HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
+            Long fid = AuthService.sessionFamilyId(session);
             result.put("code", 200);
             result.put("message", "success");
-            result.put("data", onlineUserService.getOnlineStats());
+            result.put("data", onlineUserService.getFamilyOnlineStats(fid));
         } catch (Exception e) {
             log.error("获取在线统计失败", e);
             result.put("code", 500);
@@ -194,12 +195,13 @@ public class OnlineUserController {
     }
 
     @GetMapping("/count")
-    public Map<String, Object> getOnlineCount() {
+    public Map<String, Object> getOnlineCount(HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
+            Long fid = AuthService.sessionFamilyId(session);
             result.put("code", 200);
             result.put("message", "success");
-            result.put("data", onlineUserService.getOnlineCount());
+            result.put("data", onlineUserService.getFamilyOnlineCount(fid));
         } catch (Exception e) {
             log.error("获取在线人数失败", e);
             result.put("code", 500);

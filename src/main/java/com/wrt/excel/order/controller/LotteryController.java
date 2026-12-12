@@ -20,6 +20,9 @@ public class LotteryController {
     
     @Autowired
     private LotteryService lotteryService;
+
+    @Autowired
+    private AuthService authService;
     
     @PostMapping("/draw")
     public Map<String, Object> draw(@RequestParam(required = false) Long userId, HttpSession session) {
@@ -48,7 +51,7 @@ public class LotteryController {
     public Map<String, Object> getHistory(@PathVariable Long userId, HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
-            Long uid = AuthService.resolveTargetUserId(session, userId);
+            Long uid = authService.resolveTargetUserId(session, userId);
             var history = lotteryService.getUserLotteryHistory(uid);
             result.put("code", 200);
             result.put("message", "success");
@@ -65,7 +68,7 @@ public class LotteryController {
     public Map<String, Object> getStats(@PathVariable Long userId, HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
-            Long uid = AuthService.resolveTargetUserId(session, userId);
+            Long uid = authService.resolveTargetUserId(session, userId);
             var stats = lotteryService.getUserLotteryStats(uid);
             result.put("code", 200);
             result.put("message", "success");
@@ -79,10 +82,10 @@ public class LotteryController {
     }
     
     @GetMapping("/stats/global")
-    public Map<String, Object> getGlobalStats() {
+    public Map<String, Object> getGlobalStats(HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
-            var stats = lotteryService.getGlobalLotteryStats();
+            var stats = lotteryService.getFamilyLotteryStats(authService.familyUserIds(session));
             result.put("code", 200);
             result.put("message", "success");
             result.put("data", stats);

@@ -42,7 +42,7 @@ public class BlindBoxRecord implements Serializable {
     /** 核销订单 ID，非空表示已使用 */
     private Long usedOrderId;
 
-    /** 本次消耗爱心币 */
+    /** 本次消耗爱心币（已改为免费开启，新记录恒为 0；历史扣币记录保留） */
     private Integer costCoins;
 
     @TableField(fill = FieldFill.INSERT)

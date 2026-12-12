@@ -119,4 +119,56 @@ class LoveRateLimitServiceTest {
         assertDoesNotThrow(() -> service.assertChatAllowed(null, "10.0.0.6"));
         assertDoesNotThrow(() -> service.assertChatAllowed(9L, "10.0.0.5"));
     }
+
+    @Test
+    void registerAllowsFivePerMinuteThenBlocksThatIpOnly() {
+        String ip = "10.0.1.1";
+        for (int i = 0; i < 5; i++) {
+            assertDoesNotThrow(() -> service.assertRegisterAllowed(ip, ip));
+        }
+        RateLimitExceededException ex = assertThrows(RateLimitExceededException.class,
+                () -> service.assertRegisterAllowed(ip, ip));
+        assertEquals(429, ex.getStatus());
+        assertTrue(ex.getMessage().contains("秒后再试"), "分钟窗口应提示秒级等待: " + ex.getMessage());
+        assertTrue(ex.getRetryAfterSeconds() > 0 && ex.getRetryAfterSeconds() <= 60);
+
+        // 其他 IP 不受影响
+        assertDoesNotThrow(() -> service.assertRegisterAllowed("10.0.1.2", "10.0.1.2"));
+
+        // 一分钟窗口滑过后恢复
+        now.addAndGet(60_000L);
+        assertDoesNotThrow(() -> service.assertRegisterAllowed(ip, ip));
+    }
+
+    @Test
+    void registerStillBlockedByHourAndDayCaps() {
+        String ip = "10.0.2.1";
+        // 每分钟 5 次，连打 4 分钟共 20 次，恰好用满小时额度
+        for (int minute = 0; minute < 4; minute++) {
+            for (int i = 0; i < 5; i++) {
+                service.assertRegisterAllowed(ip, ip);
+            }
+            now.addAndGet(60_000L);
+        }
+        RateLimitExceededException hourly = assertThrows(RateLimitExceededException.class,
+                () -> service.assertRegisterAllowed(ip, ip));
+        assertTrue(hourly.getMessage().contains("分钟后再试"), "小时窗口应提示分钟级等待: " + hourly.getMessage());
+
+        // 一小时整窗滑出后，小时额度恢复；但当天累计 20 次，日额度仍有 40 次空间
+        now.addAndGet(60 * 60_000L);
+        assertDoesNotThrow(() -> service.assertRegisterAllowed(ip, ip));
+    }
+
+    @Test
+    void forgedForwardedForCannotBypassRegisterLimit() {
+        String realIp = "10.0.3.9";
+        for (int i = 0; i < 5; i++) {
+            // 每次伪造不同的 X-Forwarded-For
+            final int n = i;
+            assertDoesNotThrow(() -> service.assertRegisterAllowed(realIp, "1.2.3." + n));
+        }
+        RateLimitExceededException ex = assertThrows(RateLimitExceededException.class,
+                () -> service.assertRegisterAllowed(realIp, "9.9.9.9"));
+        assertTrue(ex.getMessage().contains("频繁"));
+    }
 }

@@ -57,6 +57,26 @@ public class DeepSeekService {
     private static final double CLEAR_SCORE = 0.55;
     private static final int MAX_AUTO_ADD = 3;
 
+    /** 聊天回复路由（前端展示：本地规则 / 小布 AI） */
+    public static final String REPLY_ROUTE_LOCAL = "local";
+    public static final String REPLY_ROUTE_AI = "ai";
+    public static final String REPLY_ROUTE_HYBRID = "hybrid";
+    public static final String REPLY_ROUTE_OFFLINE = "offline";
+
+    private static void tagReplyRoute(Map<String, Object> out, String route) {
+        if (out != null && StringUtils.hasText(route)) {
+            out.put("replyRoute", route);
+        }
+    }
+
+    private static void copyReplyRoute(Map<String, Object> to, Map<String, Object> from) {
+        if (to == null || from == null) return;
+        Object r = from.get("replyRoute");
+        if (r != null) {
+            to.put("replyRoute", r);
+        }
+    }
+
     public Map<String, Object> matchAndPrepareCart(String text) {
         Map<String, Object> out = new LinkedHashMap<>();
         if (!StringUtils.hasText(text)) {
@@ -76,6 +96,7 @@ public class DeepSeekService {
             out.put("ok", false);
             out.put("code", 503);
             out.put("message", "未配置 DEEPSEEK_API_KEY，无法使用一句话点单");
+            tagReplyRoute(out, REPLY_ROUTE_OFFLINE);
             return out;
         }
 
@@ -106,16 +127,19 @@ public class DeepSeekService {
             // 402 等失败时再试本地意图
             Map<String, Object> fb = tryLocalIntent(text.trim());
             if (fb != null) {
+                tagReplyRoute(fb, REPLY_ROUTE_HYBRID);
                 return fb;
             }
             out.put("ok", false);
             out.put("code", 502);
             out.put("message", "DeepSeek 调用失败：" + e.getStatusCode().value());
+            tagReplyRoute(out, REPLY_ROUTE_AI);
             return out;
         } catch (Exception e) {
             log.error("DeepSeek 调用异常", e);
             Map<String, Object> fb = tryLocalIntent(text.trim());
             if (fb != null) {
+                tagReplyRoute(fb, REPLY_ROUTE_HYBRID);
                 return fb;
             }
             String msg = e.getMessage() == null ? "" : e.getMessage().toLowerCase(Locale.ROOT);
@@ -128,6 +152,7 @@ public class DeepSeekService {
                 out.put("code", 502);
                 out.put("message", "DeepSeek 调用失败，请稍后重试");
             }
+            tagReplyRoute(out, REPLY_ROUTE_AI);
             return out;
         }
 
@@ -137,6 +162,7 @@ public class DeepSeekService {
             if (intent != null) {
                 String action = String.valueOf(intent.get("action"));
                 if ("clear_cart".equals(action) || "create_note".equals(action) || "search_dishes".equals(action)) {
+                    tagReplyRoute(intent, REPLY_ROUTE_AI);
                     return intent;
                 }
             }
@@ -152,6 +178,7 @@ public class DeepSeekService {
             out.put("ok", false);
             out.put("code", 502);
             out.put("message", "AI 返回格式异常，未加入购物车");
+            tagReplyRoute(out, REPLY_ROUTE_AI);
             return out;
         }
 
@@ -223,6 +250,7 @@ public class DeepSeekService {
             out.put("added", added);
             out.put("candidates", candidates);
             out.put("autoAdded", true);
+            tagReplyRoute(out, REPLY_ROUTE_AI);
             return out;
         }
 
@@ -242,9 +270,71 @@ public class DeepSeekService {
                     .collect(Collectors.joining("、"));
             out.put("message", "说法有点模糊，候选：" + names + "（未自动加入，可点选加购）");
         }
+        tagReplyRoute(out, REPLY_ROUTE_AI);
         return out;
     }
 
+
+    /**
+     * 布布解梦：短句治愈解读。失败或未配置 key 时返回 null，由调用方回落规则引擎。
+     * 返回 mood / moodLabel / interpretText / tipText。
+     */
+    public Map<String, String> interpretDream(String dreamText, String tagsCsv) {
+        if (!StringUtils.hasText(effectiveApiKey())) {
+            return null;
+        }
+        if (!StringUtils.hasText(dreamText)) {
+            return null;
+        }
+        String system = """
+                你是「布布大厨」里的解梦助手小布。用软萌、短句、口语中文解读用户的梦。
+                只返回严格 JSON（不要 markdown），格式：
+                {"mood":"SWEET|BUSTLE|FOOD|CALM|MISS|OTHER","moodLabel":"甜梦|闹腾|想吃|安心|思念|奇妙","interpretText":"不超过60字","tipText":"不超过28字的今晚小叮嘱"}
+                规则：
+                - 偏陪伴与趣味，禁止恐吓、算命恐吓、医疗/心理诊断断言
+                - 不要提爱心币、下单优惠、折扣
+                - 不要输出 JSON 以外的文字
+                """;
+        String user = "梦境：" + dreamText.trim()
+                + (StringUtils.hasText(tagsCsv) ? ("\n标签：" + tagsCsv) : "");
+        String content;
+        try {
+            content = callDeepSeekMessages(system, user, Math.min(0.9, aiBotConfigService.getTempChat()));
+        } catch (Exception e) {
+            log.warn("DeepSeek 解梦失败: {}", e.toString());
+            return null;
+        }
+        try {
+            String json = content.trim();
+            if (json.startsWith("```")) {
+                int firstNl = json.indexOf('\n');
+                int lastFence = json.lastIndexOf("```");
+                if (firstNl > 0 && lastFence > firstNl) {
+                    json = json.substring(firstNl + 1, lastFence).trim();
+                }
+            }
+            JsonNode root = objectMapper.readTree(json);
+            String interpret = root.path("interpretText").asText(null);
+            if (!StringUtils.hasText(interpret)) {
+                return null;
+            }
+            String mood = root.path("mood").asText("OTHER").trim().toUpperCase(Locale.ROOT);
+            if (!List.of("SWEET", "BUSTLE", "FOOD", "CALM", "MISS", "OTHER").contains(mood)) {
+                mood = "OTHER";
+            }
+            Map<String, String> out = new LinkedHashMap<>();
+            out.put("mood", mood);
+            String label = root.path("moodLabel").asText(null);
+            out.put("moodLabel", StringUtils.hasText(label) ? label.trim() : mood);
+            out.put("interpretText", interpret.trim());
+            String tip = root.path("tipText").asText("梦只是梦，布布在这边陪你。");
+            out.put("tipText", tip != null ? tip.trim() : "梦只是梦，布布在这边陪你。");
+            return out;
+        } catch (Exception e) {
+            log.warn("解析解梦 JSON 失败: {}", e.toString());
+            return null;
+        }
+    }
 
     /**
      * 今日惊喜推荐：让 DeepSeek 从在售目录中挑一道，并给一句短理由。
@@ -495,6 +585,7 @@ public class DeepSeekService {
             out.put("code", 200);
             out.put("action", "clear_cart");
             out.put("message", "好的，已清空购物车");
+            tagReplyRoute(out, REPLY_ROUTE_LOCAL);
             return out;
         }
         // search / filter dishes by name or tag
@@ -515,6 +606,7 @@ public class DeepSeekService {
             out.put("action", "search_dishes");
             out.put("keyword", keyword);
             out.put("message", "已按「" + keyword + "」筛选菜品");
+            tagReplyRoute(out, REPLY_ROUTE_LOCAL);
             return out;
         }
         // create note / memo
@@ -544,6 +636,7 @@ public class DeepSeekService {
             out.put("content", content);
             out.put("category", "备忘");
             out.put("message", "已准备写入备忘：「" + title + "」");
+            tagReplyRoute(out, REPLY_ROUTE_LOCAL);
             return out;
         }
         return null;
@@ -562,6 +655,7 @@ public class DeepSeekService {
             out.put("code", 200);
             out.put("action", "clear_cart");
             out.put("message", "好的，已清空购物车");
+            tagReplyRoute(out, REPLY_ROUTE_AI);
             return out;
         }
         if ("search_dishes".equals(action)) {
@@ -578,6 +672,7 @@ public class DeepSeekService {
             out.put("action", "search_dishes");
             out.put("keyword", keyword);
             out.put("message", "已按「" + keyword + "」筛选菜品");
+            tagReplyRoute(out, REPLY_ROUTE_AI);
             return out;
         }
         if ("create_note".equals(action)) {
@@ -596,6 +691,7 @@ public class DeepSeekService {
             out.put("content", noteContent);
             out.put("category", "备忘");
             out.put("message", "已准备写入备忘：「" + title + "」");
+            tagReplyRoute(out, REPLY_ROUTE_AI);
             return out;
         }
         // add_dishes → let parseMatches handle
@@ -674,6 +770,7 @@ public class DeepSeekService {
                 out.put("action", action);
                 out.put("message", matched.get("message"));
                 out.put("reply", xiaobuWrapReply(action, matched));
+                copyReplyRoute(out, matched);
                 if ("create_note".equals(action)) {
                     out.put("title", matched.get("title"));
                     out.put("content", matched.get("content"));
@@ -686,6 +783,7 @@ public class DeepSeekService {
                     out.put("dishes", listed.get("dishes"));
                     out.put("suggested", listed.get("suggested"));
                     out.put("reply", listed.get("reply"));
+                    copyReplyRoute(out, listed);
                 } else if ("add_dishes".equals(action)) {
                     out.put("added", matched.get("added"));
                     out.put("candidates", matched.get("candidates"));
@@ -710,6 +808,10 @@ public class DeepSeekService {
                         : String.valueOf(matched.get("message"));
                 out.put("message", failMsg);
                 out.put("reply", "呜…我没能在点单菜单里对上这些菜，所以没敢加进购物车。你可以去「点单」里挑现有的菜，或者跟我说菜单里有的菜名，我再帮你加～");
+                copyReplyRoute(out, matched);
+                if (!out.containsKey("replyRoute")) {
+                    tagReplyRoute(out, REPLY_ROUTE_LOCAL);
+                }
                 return out;
             }
             Object codeObj = matched.get("code");
@@ -725,6 +827,7 @@ public class DeepSeekService {
             out.put("message", "小布还没接通大脑（未配置 DEEPSEEK_API_KEY）。");
             out.put("reply", "唔…小布暂时连不上大脑，过会儿再来找我聊天吧。");
             out.put("action", "chat");
+            tagReplyRoute(out, REPLY_ROUTE_OFFLINE);
             return out;
         }
 
@@ -754,6 +857,7 @@ public class DeepSeekService {
             out.put("action", "chat");
             out.put("reply", reply);
             out.put("message", "ok");
+            tagReplyRoute(out, REPLY_ROUTE_AI);
             return out;
         } catch (WebClientResponseException e) {
             log.error("小布 DeepSeek HTTP 错误: {} {}", e.getStatusCode(), e.getResponseBodyAsString());
@@ -771,6 +875,7 @@ public class DeepSeekService {
                 out.put("message", "DeepSeek 调用失败：" + sc);
                 out.put("reply", "小布刚才卡了一下（" + sc + "），稍后再试一次好吗～");
             }
+            tagReplyRoute(out, REPLY_ROUTE_AI);
             return out;
         } catch (Exception e) {
             log.error("小布对话异常", e);
@@ -786,6 +891,7 @@ public class DeepSeekService {
                 out.put("message", "小布对话失败");
                 out.put("reply", "唔，小布打了个盹，待会再试试。");
             }
+            tagReplyRoute(out, REPLY_ROUTE_AI);
             return out;
         }
     }
@@ -836,6 +942,7 @@ public class DeepSeekService {
             out.put("reply", (StringUtils.hasText(kw) ? ("跟「" + kw + "」相关的现有菜有：") : "现在菜单上有：")
                     + names + (rows.size() > 8 ? " 等" : "") + "。想加购物车直接说菜名就好～");
         }
+        tagReplyRoute(out, REPLY_ROUTE_LOCAL);
         return out;
     }
 
@@ -909,6 +1016,7 @@ public class DeepSeekService {
             out.put("dishes", List.of());
             out.put("message", "菜单为空");
             out.put("reply", "点单页现在还没有上架的菜呢～先去加几道进菜单，布布才能按现有菜帮你挑。");
+            tagReplyRoute(out, REPLY_ROUTE_LOCAL);
             return out;
         }
 
@@ -925,6 +1033,7 @@ public class DeepSeekService {
             out.put("suggested", suggested);
             out.put("message", "本地推荐");
             out.put("reply", "按现在点单菜单，布布先给你看看这几道：" + names + "。想加购物车直接说「加进购物车」或报菜名就行～");
+            tagReplyRoute(out, REPLY_ROUTE_LOCAL);
             return out;
         }
 
@@ -941,6 +1050,7 @@ public class DeepSeekService {
             out.put("message", "目录构建失败，本地兜底");
             String names = suggested.stream().map(s -> String.valueOf(s.get("dishName"))).collect(Collectors.joining("、"));
             out.put("reply", "菜单我看到了，先按现有菜给你这几道：" + names + "。也可以去点单页慢慢挑～");
+            tagReplyRoute(out, REPLY_ROUTE_LOCAL);
             return out;
         }
 
@@ -956,16 +1066,19 @@ public class DeepSeekService {
                 """.formatted(botName, userAddr, userAddr);
         String user = "用户说：" + userMessage + "\n\n当前菜单(JSON)：" + catalogJson;
         try {
+            String replyRoute = REPLY_ROUTE_AI;
             String reply = callDeepSeekMessages(system, user, aiBotConfigService.getTempRecommend());
             reply = reply == null ? "" : reply.trim();
             if (reply.isEmpty()) {
                 reply = fallbackMenuReply(suggested);
+                replyRoute = REPLY_ROUTE_HYBRID;
             } else {
                 reply = stripFakeSuccessClaims(reply, userMessage, history);
                 boolean grounded = isReplyGroundedInMenu(reply, catalog);
                 if (!grounded) {
                     log.info("小布菜单推荐未落到真实菜名，改用本地兜底");
                     reply = fallbackMenuReply(suggested);
+                    replyRoute = REPLY_ROUTE_HYBRID;
                 }
             }
             out.put("ok", true);
@@ -975,6 +1088,7 @@ public class DeepSeekService {
             out.put("suggested", suggested);
             out.put("message", "ok");
             out.put("reply", reply);
+            tagReplyRoute(out, replyRoute);
             return out;
         } catch (Exception e) {
             log.warn("小布菜单推荐 DeepSeek 失败: {}", e.toString());
@@ -985,6 +1099,7 @@ public class DeepSeekService {
             out.put("suggested", suggested);
             out.put("message", "模型失败，本地兜底");
             out.put("reply", fallbackMenuReply(suggested));
+            tagReplyRoute(out, REPLY_ROUTE_HYBRID);
             return out;
         }
     }
@@ -1173,6 +1288,7 @@ public class DeepSeekService {
             out.put("mood", mood);
             out.put("message", "save_mood");
             out.put("reply", "");
+            tagReplyRoute(out, REPLY_ROUTE_LOCAL);
             return out;
         }
         if (moodAsk && mood != null) {
@@ -1183,6 +1299,7 @@ public class DeepSeekService {
             out.put("mood", mood);
             out.put("message", "save_mood");
             out.put("reply", "");
+            tagReplyRoute(out, REPLY_ROUTE_LOCAL);
             return out;
         }
         return null;
@@ -1204,6 +1321,7 @@ public class DeepSeekService {
             actions.add(XiaobuSearchIntent.toMetaMap(hit));
         }
         out.put("actions", actions);
+        tagReplyRoute(out, REPLY_ROUTE_LOCAL);
         return out;
     }
 
@@ -1220,6 +1338,7 @@ public class DeepSeekService {
         out.put("reply", "");
         if (StringUtils.hasText(status)) out.put("status", status);
         if (StringUtils.hasText(keyword)) out.put("keyword", keyword);
+        tagReplyRoute(out, REPLY_ROUTE_LOCAL);
         return out;
     }
 
@@ -1308,6 +1427,7 @@ public class DeepSeekService {
                 }
                 out.put("reply", "");
                 out.put("message", action);
+                tagReplyRoute(out, REPLY_ROUTE_HYBRID);
                 return out;
             }
             if ("save_mood".equals(action)) {
@@ -1322,6 +1442,7 @@ public class DeepSeekService {
                 out.put("mood", mood);
                 out.put("reply", "");
                 out.put("message", "save_mood");
+                tagReplyRoute(out, REPLY_ROUTE_HYBRID);
                 return out;
             }
             if ("clear_cart".equals(action) || "create_note".equals(action) || "search_dishes".equals(action)
@@ -1342,6 +1463,10 @@ public class DeepSeekService {
                     out.put("title", matched.get("title"));
                     out.put("content", matched.get("content"));
                     out.put("keyword", matched.get("keyword"));
+                    copyReplyRoute(out, matched);
+                    if (!out.containsKey("replyRoute")) {
+                        tagReplyRoute(out, REPLY_ROUTE_HYBRID);
+                    }
                     return out;
                 }
             }

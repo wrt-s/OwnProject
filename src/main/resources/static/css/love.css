@@ -553,12 +553,17 @@ a.anni-chip:active,
   margin: 0;
   padding: 0 14px 6px;
 }
-#page-order #tastePinBanner.taste-pin-banner {
+#page-order #tastePinBanner.taste-pin-banner,
+#page-order #periodFriendlyBanner.taste-pin-banner {
   flex-shrink: 0;
   margin: 0 14px 8px;
 }
-#page-order #tastePinBanner.taste-pin-banner[hidden] {
+#page-order #tastePinBanner.taste-pin-banner[hidden],
+#page-order #periodFriendlyBanner.taste-pin-banner[hidden] {
   display: none;
+}
+#page-order #periodFriendlyBanner.period-friendly-banner {
+  background: linear-gradient(90deg, #FFF1F4, #FFE8EE);
 }
 .order-body {
   flex: 1;
@@ -1036,6 +1041,15 @@ a.anni-chip:active,
 }
 .play-card[href="/feeding-game"] .ico {
   animation: playIcoFloat 3.8s ease-in-out infinite 0.4s;
+}
+.play-card[href="/fortune"] .ico {
+  background: linear-gradient(145deg, #FFE8EE, #FFD6C8);
+}
+.play-card[href="/dream"] .ico {
+  background: linear-gradient(145deg, #E8EEF8, #FCE8EE);
+}
+.play-card[href="/period"] .ico {
+  background: linear-gradient(145deg, #FFE8EE, #FFDDE8);
 }
 .play-card[href="/checkin"] .ico {
   animation: playIcoFloat 3.2s ease-in-out infinite;

@@ -26,6 +26,9 @@ public class FavoriteController {
 
     @Autowired(required = false)
     private FileUploadService fileUploadService;
+
+    @Autowired
+    private AuthService authService;
     
     @PostMapping("/add")
     public Map<String, Object> addFavorite(@RequestBody Map<String, Long> params, HttpSession session) {
@@ -112,10 +115,10 @@ public class FavoriteController {
     }
     
     @GetMapping("/stats/global")
-    public Map<String, Object> getGlobalFavoriteStats() {
+    public Map<String, Object> getGlobalFavoriteStats(HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
-            var stats = favoriteService.getGlobalFavoriteStats();
+            var stats = favoriteService.getFamilyFavoriteStats(authService.familyUserIds(session));
             result.put("code", 200);
             result.put("message", "success");
             result.put("data", stats);

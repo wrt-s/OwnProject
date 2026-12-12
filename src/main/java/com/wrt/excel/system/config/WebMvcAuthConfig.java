@@ -28,6 +28,8 @@ public class WebMvcAuthConfig implements WebMvcConfigurer {
                         "/css/**", "/js/**", "/img/**", "/images/**", "/uploads/apk/**", "/favicon.ico",
                         "/error",
                         "/login",
+                        "/register",
+                        "/privacy.html",
                         "/api/wechat/callback",
                         "/api/app/version"
                 );

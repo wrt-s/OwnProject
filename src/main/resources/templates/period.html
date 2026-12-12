@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#FCE8EE">
+<title>生理期小本 · 布布大厨</title>
+<link rel="stylesheet" href="/css/love.css?v=bubu-ui3">
+<style>
+.period-page{position:relative;min-height:calc(100dvh - 56px)}
+.pd-sky{position:absolute;inset:0;pointer-events:none;z-index:0;background:
+  radial-gradient(100% 60% at 50% 0%,#FFE8EE 0%,transparent 55%),
+  linear-gradient(180deg,#FCE8EE 0%,#F7F4F5 40%,#FFF6F8 100%)}
+.pd-body{position:relative;z-index:1;padding-bottom:28px}
+.pd-status{text-align:center;font-size:16px;font-weight:800;margin:4px 0 6px;color:#C43D5C}
+.pd-sub{text-align:center;font-size:12px;color:var(--muted);margin-bottom:12px}
+.pd-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font-size:12px}
+.pd-cal .hd{text-align:center;color:var(--muted);font-weight:700;padding:4px 0}
+.pd-cal .cell{aspect-ratio:1;border-radius:10px;display:flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.7);border:1px solid transparent;color:var(--text-2);font-weight:600}
+.pd-cal .cell.has{background:#FFE4EC;border-color:#F3D5DC;color:#C43D5C;font-weight:800}
+.pd-cal .cell.today{box-shadow:0 0 0 2px rgba(232,90,122,.35)}
+.pd-cal .cell.pred{border-style:dashed;border-color:#F8B4C4}
+.pd-cal .cell.sel{outline:2px solid #E85A7A}
+.pd-chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.pd-chip{appearance:none;border:1px solid var(--rose-line);background:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:12px;font-weight:700}
+.pd-chip.on{border-color:#E85A7A;background:#FFF1F4;color:#E85A7A}
+.pd-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.pd-actions .lp-btn{flex:1;min-width:100px}
+.pd-note{width:100%;border-radius:12px;border:1px solid var(--rose-line);padding:10px 12px;font:inherit;margin-top:8px}
+.pd-meta{font-size:12px;color:var(--muted);margin-top:8px}
+.pd-stat{display:flex;gap:8px;margin-top:8px}
+.pd-stat .box{flex:1;background:#fff;border:1px solid var(--rose-line);border-radius:14px;padding:10px;text-align:center}
+.pd-stat .v{font-size:18px;font-weight:800;color:#C43D5C}
+.pd-stat .l{font-size:11px;color:var(--muted);margin-top:2px}
+.pd-mask{position:fixed;inset:0;z-index:80;background:rgba(44,41,42,.55);display:none;align-items:center;justify-content:center;padding:20px}
+.pd-mask.show{display:flex}
+.pd-dialog{background:#fff;border-radius:20px;padding:20px 18px;max-width:360px;width:100%;border:1px solid var(--rose-line)}
+.pd-disclaimer{font-size:11px;color:var(--muted);text-align:center;margin-top:14px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="app subpage period-page">
+  <div class="pd-sky" aria-hidden="true"></div>
+  <header class="sub-header">
+    <button type="button" class="back-btn" onclick="LovePage.back('/?tab=play')" aria-label="返回">‹</button>
+    <div class="sub-title">生理期小本</div>
+  </header>
+  <main class="sub-body pd-body">
+    <div class="pd-status" id="pdStatus">加载中…</div>
+    <div class="pd-sub" id="pdPred"></div>
+
+    <div class="lp-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <h3 style="margin:0">日历 <span id="pdYm" style="font-size:12px;color:var(--muted);font-weight:600"></span></h3>
+        <div>
+          <button type="button" class="lp-btn sm ghost" onclick="shiftMonth(-1)">‹</button>
+          <button type="button" class="lp-btn sm ghost" onclick="shiftMonth(1)">›</button>
+        </div>
+      </div>
+      <div class="pd-cal" id="pdCal"></div>
+    </div>
+
+    <div class="lp-card">
+      <h3>记录 · <span id="pdSelDate">今天</span></h3>
+      <div class="pd-actions">
+        <button type="button" class="lp-btn" onclick="quick('start')">开始</button>
+        <button type="button" class="lp-btn" onclick="quick('mark')">仍在 / 标记</button>
+        <button type="button" class="lp-btn ghost" onclick="quick('clear')">清除这天</button>
+      </div>
+      <div style="margin-top:12px;font-size:13px;font-weight:700">流量</div>
+      <div class="pd-chips" id="pdFlow"></div>
+      <div style="font-size:13px;font-weight:700">不适 0–3</div>
+      <div class="pd-chips" id="pdPain"></div>
+      <div style="font-size:13px;font-weight:700">症状标签</div>
+      <div class="pd-chips" id="pdSym"></div>
+      <input class="pd-note" id="pdNote" maxlength="200" placeholder="可选备注，比如腰酸想喝热水">
+      <button type="button" class="lp-btn block" style="margin-top:10px" onclick="saveDetail()">保存这一天</button>
+      <div class="pd-meta" id="pdWho"></div>
+    </div>
+
+    <div class="lp-card">
+      <h3>平均时长</h3>
+      <div class="pd-stat">
+        <div class="box"><div class="v" id="stPeriod">—</div><div class="l">平均经期（天）</div></div>
+        <div class="box"><div class="v" id="stCycle">—</div><div class="l">平均周期（天）</div></div>
+      </div>
+      <div class="pd-meta" id="stSample"></div>
+      <div id="pdCycles" style="margin-top:10px"></div>
+    </div>
+
+    <div class="lp-card">
+      <h3>提醒与周期设置</h3>
+      <label style="display:flex;align-items:center;gap:8px;font-size:14px">
+        <input type="checkbox" id="pdRemind"> 开启预计开始前提醒（微信，有模板才发）
+      </label>
+      <div class="pd-chips" style="margin-top:8px">
+        <span style="font-size:12px;color:var(--muted);align-self:center">提前</span>
+        <input id="pdRemindDays" type="number" min="1" max="7" value="3" style="width:56px;padding:6px;border-radius:10px;border:1px solid var(--rose-line)">
+        <span style="font-size:12px;color:var(--muted);align-self:center">天 · 周期</span>
+        <input id="pdCycleLen" type="number" min="18" max="45" value="28" style="width:56px;padding:6px;border-radius:10px;border:1px solid var(--rose-line)">
+        <span style="font-size:12px;color:var(--muted);align-self:center">天</span>
+      </div>
+      <button type="button" class="lp-btn block ghost" style="margin-top:10px" onclick="saveSettings()">保存设置</button>
+    </div>
+
+    <p class="pd-disclaimer" id="pdDisclaimer">仅供两人日常互助，不构成医疗建议。</p>
+  </main>
+</div>
+
+<div class="pd-mask" id="pdNotice">
+  <div class="pd-dialog">
+    <h3 style="margin:0 0 8px">一起用生理期小本</h3>
+    <p style="font-size:14px;line-height:1.6;color:var(--text-2);margin:0 0 14px">
+      本家庭双方都可以查看与修改同一本经期日历。记下来是为了互相照顾，不是医疗诊断哦。
+    </p>
+    <button type="button" class="lp-btn block" onclick="ackNotice()">知道了</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/js/love-page.js?v=bubu-ui6"></script>
+<script>
+let overview = null;
+let ym = null;
+let selectedDate = null;
+let selectedFlow = null;
+let selectedPain = null;
+let selectedSymptoms = new Set();
+let dayMap = {};
+
+(async function () {
+  const u = await LovePage.ready({ chefOnly: false });
+  if (!u) return;
+  const now = new Date();
+  ym = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+  selectedDate = fmtDate(now);
+  await reload();
+})();
+
+function fmtDate(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+async function reload() {
+  const r = await LovePage.api('/api/period/overview?yearMonth=' + encodeURIComponent(ym));
+  if (!r || r.code !== 200) {
+    document.getElementById('pdStatus').textContent = (r && r.message) || '加载失败';
+    return;
+  }
+  overview = r.data || {};
+  if (!overview.noticeAcked) document.getElementById('pdNotice').classList.add('show');
+  else document.getElementById('pdNotice').classList.remove('show');
+
+  const st = overview.status || {};
+  document.getElementById('pdStatus').textContent = st.label || '—';
+  document.getElementById('pdPred').textContent = st.predictedStart
+    ? ('粗估下次开始：' + st.predictedStart + (st.daysUntilPredicted != null ? '（' + st.daysUntilPredicted + ' 天）' : ''))
+    : '记过一两次后会有粗估下次';
+  document.getElementById('pdYm').textContent = overview.yearMonth || ym;
+  document.getElementById('pdDisclaimer').textContent = overview.disclaimer || '';
+
+  const stats = overview.stats || {};
+  document.getElementById('stPeriod').textContent = stats.avgPeriodDays != null ? stats.avgPeriodDays : '—';
+  document.getElementById('stCycle').textContent = stats.avgCycleDays != null ? stats.avgCycleDays : '—';
+  document.getElementById('stSample').textContent = '样本周期 ' + (stats.sampleCycles || 0) + ' 个 · 设置周期 '
+    + ((overview.settings && overview.settings.cycleLength) || 28) + ' 天';
+
+  const cycles = overview.cycles || [];
+  document.getElementById('pdCycles').innerHTML = cycles.length
+    ? cycles.map(function (c) {
+        return '<div class="pd-meta">' + escapeHtml(c.start) + ' → ' + escapeHtml(c.end) + ' · ' + c.days + ' 天</div>';
+      }).join('')
+    : '<div class="pd-meta">还没有完整周期</div>';
+
+  const settings = overview.settings || {};
+  document.getElementById('pdRemind').checked = !!settings.remindEnabled;
+  document.getElementById('pdRemindDays').value = settings.remindDaysBefore || 3;
+  document.getElementById('pdCycleLen').value = settings.cycleLength || 28;
+
+  dayMap = {};
+  (overview.days || []).forEach(function (d) { if (d && d.date) dayMap[d.date] = d; });
+  renderCal();
+  renderEditors();
+  loadSelectedIntoForm();
+}
+
+function renderCal() {
+  const parts = ym.split('-');
+  const y = Number(parts[0]), m = Number(parts[1]);
+  const first = new Date(y, m - 1, 1);
+  const lastDate = new Date(y, m, 0).getDate();
+  const startPad = (first.getDay() + 6) % 7;
+  const today = fmtDate(new Date());
+  const pred = overview && overview.status ? overview.status.predictedStart : null;
+  const heads = ['一','二','三','四','五','六','日'].map(function (h) { return '<div class="hd">' + h + '</div>'; }).join('');
+  let cells = '';
+  for (let i = 0; i < startPad; i++) cells += '<div class="cell"></div>';
+  for (let day = 1; day <= lastDate; day++) {
+    const key = y + '-' + String(m).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+    const has = !!(dayMap[key] && dayMap[key].inPeriod);
+    let cls = 'cell' + (has ? ' has' : '') + (key === today ? ' today' : '') + (key === pred ? ' pred' : '') + (key === selectedDate ? ' sel' : '');
+    cells += '<button type="button" class="' + cls + '" data-date="' + key + '">' + day + '</button>';
+  }
+  const box = document.getElementById('pdCal');
+  box.innerHTML = heads + cells;
+  box.querySelectorAll('button.cell').forEach(function (el) {
+    el.onclick = function () {
+      selectedDate = el.getAttribute('data-date');
+      loadSelectedIntoForm();
+      renderCal();
+    };
+  });
+}
+
+function renderEditors() {
+  const flows = (overview && overview.flowOptions) || [
+    { value: 'LIGHT', label: '轻' }, { value: 'MID', label: '中' }, { value: 'HEAVY', label: '重' }
+  ];
+  document.getElementById('pdFlow').innerHTML = flows.map(function (f) {
+    return '<button type="button" class="pd-chip' + (selectedFlow === f.value ? ' on' : '') + '" data-v="' + f.value + '">' + f.label + '</button>';
+  }).join('');
+  document.getElementById('pdFlow').querySelectorAll('.pd-chip').forEach(function (el) {
+    el.onclick = function () {
+      selectedFlow = el.getAttribute('data-v');
+      renderEditors();
+    };
+  });
+
+  document.getElementById('pdPain').innerHTML = [0,1,2,3].map(function (p) {
+    return '<button type="button" class="pd-chip' + (selectedPain === p ? ' on' : '') + '" data-v="' + p + '">' + p + '</button>';
+  }).join('');
+  document.getElementById('pdPain').querySelectorAll('.pd-chip').forEach(function (el) {
+    el.onclick = function () {
+      selectedPain = Number(el.getAttribute('data-v'));
+      renderEditors();
+    };
+  });
+
+  const lib = (overview && overview.symptomLibrary) || [];
+  document.getElementById('pdSym').innerHTML = lib.map(function (s) {
+    return '<button type="button" class="pd-chip' + (selectedSymptoms.has(s) ? ' on' : '') + '" data-v="' + escapeAttr(s) + '">' + escapeHtml(s) + '</button>';
+  }).join('');
+  document.getElementById('pdSym').querySelectorAll('.pd-chip').forEach(function (el) {
+    el.onclick = function () {
+      const v = el.getAttribute('data-v');
+      if (selectedSymptoms.has(v)) selectedSymptoms.delete(v); else selectedSymptoms.add(v);
+      renderEditors();
+    };
+  });
+}
+
+function loadSelectedIntoForm() {
+  document.getElementById('pdSelDate').textContent = selectedDate || '今天';
+  const d = dayMap[selectedDate];
+  selectedFlow = d && d.flow ? d.flow : null;
+  selectedPain = d && d.pain != null ? Number(d.pain) : null;
+  selectedSymptoms = new Set((d && d.symptoms) || []);
+  document.getElementById('pdNote').value = (d && d.note) || '';
+  document.getElementById('pdWho').textContent = d
+    ? ('记录：' + (d.recordedByName || '') + ' · 最近修改：' + (d.updatedByName || ''))
+    : '点选日期后可标记；双方都能改';
+  renderEditors();
+}
+
+async function quick(action) {
+  const body = { date: selectedDate, action: action };
+  if (action === 'mark' || action === 'start') {
+    body.flow = selectedFlow;
+    body.pain = selectedPain;
+    body.symptoms = Array.from(selectedSymptoms);
+    body.note = document.getElementById('pdNote').value.trim();
+  }
+  const r = await LovePage.api('/api/period/day', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  LovePage.toast((r && r.message) || (r && r.code === 200 ? '已记好' : '失败'));
+  if (r && r.code === 200) await reload();
+}
+
+async function saveDetail() {
+  const r = await LovePage.api('/api/period/day', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      date: selectedDate,
+      action: 'mark',
+      inPeriod: true,
+      flow: selectedFlow,
+      pain: selectedPain,
+      symptoms: Array.from(selectedSymptoms),
+      note: document.getElementById('pdNote').value.trim()
+    })
+  });
+  LovePage.toast((r && r.message) || '已保存');
+  if (r && r.code === 200) await reload();
+}
+
+async function saveSettings() {
+  const r = await LovePage.api('/api/period/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      remindEnabled: document.getElementById('pdRemind').checked,
+      remindDaysBefore: Number(document.getElementById('pdRemindDays').value || 3),
+      cycleLength: Number(document.getElementById('pdCycleLen').value || 28)
+    })
+  });
+  LovePage.toast((r && r.message) || '已保存设置');
+  if (r && r.code === 200) await reload();
+}
+
+async function ackNotice() {
+  await LovePage.api('/api/period/ack-notice', { method: 'POST' });
+  document.getElementById('pdNotice').classList.remove('show');
+}
+
+function shiftMonth(delta) {
+  const parts = ym.split('-');
+  let y = Number(parts[0]), m = Number(parts[1]) + delta;
+  if (m < 1) { m = 12; y--; }
+  if (m > 12) { m = 1; y++; }
+  ym = y + '-' + String(m).padStart(2, '0');
+  reload();
+}
+
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function escapeAttr(s) { return escapeHtml(s).replace(/'/g, '&#39;'); }
+</script>
+</body>
+</html>

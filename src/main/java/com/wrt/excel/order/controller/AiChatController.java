@@ -299,6 +299,10 @@ public class AiChatController {
                     strVal(chatOut, "keyword") != null ? strVal(chatOut, "keyword") : strVal(data, "keyword"));
             xiaobuChatMemory.save(session, memory);
 
+            if (chatOut.get("replyRoute") != null) {
+                data.put("replyRoute", chatOut.get("replyRoute"));
+            }
+
             result.put("data", data);
             if (ok && result.get("message") == null) {
                 result.put("message", "ok");

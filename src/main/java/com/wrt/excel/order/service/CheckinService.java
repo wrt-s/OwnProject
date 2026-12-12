@@ -256,7 +256,39 @@ public class CheckinService {
         stats.put("uniqueUsers", uniqueUsers);
         stats.put("totalCoinsReward", totalCoinsReward);
         stats.put("maxContinuousDays", maxContinuousDays);
-        
+
+        return stats;
+    }
+
+    /** 家庭维度签到统计：只统计指定用户范围内的签到数据 */
+    public Map<String, Object> getFamilyCheckinStats(java.util.List<Long> userIds) {
+        Map<String, Object> stats = new HashMap<>();
+
+        stats.put("totalCheckins", dailyCheckinMapper.selectCount(
+                new LambdaQueryWrapper<DailyCheckin>().in(DailyCheckin::getUserId, userIds)));
+
+        stats.put("todayCheckins", dailyCheckinMapper.selectCount(
+                new LambdaQueryWrapper<DailyCheckin>().in(DailyCheckin::getUserId, userIds)
+                        .eq(DailyCheckin::getCheckinDate, LoveZone.today())));
+
+        LocalDate firstDayOfMonth = LoveZone.today().withDayOfMonth(1);
+        stats.put("monthCheckins", dailyCheckinMapper.selectCount(
+                new LambdaQueryWrapper<DailyCheckin>().in(DailyCheckin::getUserId, userIds)
+                        .ge(DailyCheckin::getCheckinDate, firstDayOfMonth)));
+
+        LambdaQueryWrapper<DailyCheckin> userWrapper = new LambdaQueryWrapper<>();
+        userWrapper.select(DailyCheckin::getUserId).in(DailyCheckin::getUserId, userIds).groupBy(DailyCheckin::getUserId);
+        stats.put("uniqueUsers", dailyCheckinMapper.selectCount(userWrapper));
+
+        stats.put("totalCoinsReward", dailyCheckinMapper.selectList(
+                new LambdaQueryWrapper<DailyCheckin>().in(DailyCheckin::getUserId, userIds)).stream()
+                .mapToInt(DailyCheckin::getCoinsReward).sum());
+
+        DailyCheckin maxCheckin = dailyCheckinMapper.selectOne(
+                new LambdaQueryWrapper<DailyCheckin>().in(DailyCheckin::getUserId, userIds)
+                        .orderByDesc(DailyCheckin::getContinuousDays).last("LIMIT 1"));
+        stats.put("maxContinuousDays", maxCheckin != null ? maxCheckin.getContinuousDays() : 0);
+
         return stats;
     }
 }

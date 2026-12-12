@@ -27,6 +27,9 @@ public class BlindBoxController {
     
     @Autowired
     private DislikeService dislikeService;
+
+    @Autowired
+    private AuthService authService;
     
         @PostMapping("/draw")
     public Map<String, Object> draw(@RequestBody(required = false) Map<String, Object> params, HttpSession session) {
@@ -37,17 +40,15 @@ public class BlindBoxController {
             }
             Long clientUid = params.get("userId") != null ? Long.valueOf(params.get("userId").toString()) : null;
             Long userId = AuthService.forceSessionUserId(session, clientUid);
-            // 费用由服务端固定，忽略客户端 cost
-            int cost = BlindBoxService.BLIND_BOX_COST;
 
-            java.util.Map<String, Object> drawn = blindBoxService.drawAndCharge(userId);
+            java.util.Map<String, Object> drawn = blindBoxService.drawFree(userId);
             Dish dish = (Dish) drawn.get("dish");
             BlindBoxRecord record = (BlindBoxRecord) drawn.get("record");
 
             result.put("code", 200);
-            result.put("message", "盲盒抽取成功！抽中享 8 折");
+            result.put("message", "盲盒抽取成功！抽中享 8 折（免费开启）");
             result.put("data", dish);
-            result.put("cost", cost);
+            result.put("cost", 0);
             result.put("recordId", record.getId());
             result.put("record", record);
             result.put("originalPrice", record.getOriginalPrice());
@@ -76,7 +77,7 @@ public class BlindBoxController {
             HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
-            Long uid = AuthService.resolveTargetUserId(session, userId);
+            Long uid = authService.resolveTargetUserId(session, userId);
             List<BlindBoxRecord> list = blindBoxService.getHistory(uid, limit);
             result.put("code", 200);
             result.put("message", "success");
@@ -134,7 +135,7 @@ public class BlindBoxController {
     public Map<String, Object> getDislikeList(@PathVariable Long userId, HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
-            Long uid = AuthService.resolveTargetUserId(session, userId);
+            Long uid = authService.resolveTargetUserId(session, userId);
             List<Long> dislikeIds = dislikeService.getUserDislikeDishIds(uid);
             result.put("code", 200);
             result.put("message", "success");
@@ -151,7 +152,7 @@ public class BlindBoxController {
     public Map<String, Object> checkDislike(@PathVariable Long userId, @PathVariable Long dishId, HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
-            Long uid = AuthService.resolveTargetUserId(session, userId);
+            Long uid = authService.resolveTargetUserId(session, userId);
             boolean isDisliked = dislikeService.isDisliked(uid, dishId);
             result.put("code", 200);
             result.put("message", "success");

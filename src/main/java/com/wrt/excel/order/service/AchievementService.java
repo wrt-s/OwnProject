@@ -15,6 +15,7 @@ import com.wrt.excel.order.mapper.UserAchievementMapper;
 import com.wrt.excel.order.mapper.UserMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,6 +51,10 @@ public class AchievementService {
 
     @Autowired
     private UserMapper userMapper;
+
+    @Lazy
+    @Autowired
+    private DreamService dreamService;
 
     /**
      * 检查并解锁成就（下单后 / 出餐完成后调用）
@@ -149,9 +154,20 @@ public class AchievementService {
                 return checkCookCount(userId, value);
             case "cook_consecutive_days":
                 return checkCookConsecutiveDays(userId, value);
+            case "dream_consecutive_days":
+                return checkDreamConsecutiveDays(userId, value);
             default:
                 log.warn("未知的成就条件类型: {}", type);
                 return false;
+        }
+    }
+
+    private boolean checkDreamConsecutiveDays(Long userId, int requiredDays) {
+        try {
+            return dreamService.consecutiveDreamDays(userId) >= requiredDays;
+        } catch (Exception e) {
+            log.warn("记梦连续天数检查失败: {}", e.getMessage());
+            return false;
         }
     }
 
@@ -458,6 +474,32 @@ public class AchievementService {
         stats.put("uniqueUsers", uniqueUsers);
         stats.put("todayUnlocks", todayUnlocks);
         stats.put("totalRewardCoins", totalRewardCoins);
+        return stats;
+    }
+
+    /** 家庭维度成就统计：只统计指定用户范围内的解锁数据 */
+    public Map<String, Object> getFamilyAchievementStats(java.util.List<Long> userIds) {
+        Map<String, Object> stats = new HashMap<>();
+        LambdaQueryWrapper<Achievement> allWrapper = new LambdaQueryWrapper<>();
+        allWrapper.eq(Achievement::getIsActive, 1);
+        stats.put("totalAchievements", achievementMapper.selectCount(allWrapper));
+
+        LambdaQueryWrapper<UserAchievement> unlockedWrapper = new LambdaQueryWrapper<>();
+        unlockedWrapper.in(UserAchievement::getUserId, userIds).eq(UserAchievement::getIsUnlocked, 1);
+        stats.put("totalUnlocks", userAchievementMapper.selectCount(unlockedWrapper));
+        stats.put("totalRewardCoins", userAchievementMapper.selectList(unlockedWrapper).stream()
+                .map(ua -> achievementMapper.selectById(ua.getAchievementId()))
+                .filter(a -> a != null && a.getRewardCoins() != null)
+                .mapToInt(a -> a.getRewardCoins()).sum());
+
+        LambdaQueryWrapper<UserAchievement> userWrapper = new LambdaQueryWrapper<>();
+        userWrapper.select(UserAchievement::getUserId).in(UserAchievement::getUserId, userIds).groupBy(UserAchievement::getUserId);
+        stats.put("uniqueUsers", userAchievementMapper.selectCount(userWrapper));
+
+        LambdaQueryWrapper<UserAchievement> todayWrapper = new LambdaQueryWrapper<>();
+        todayWrapper.in(UserAchievement::getUserId, userIds).eq(UserAchievement::getIsUnlocked, 1)
+                .ge(UserAchievement::getUnlockedAt, LocalDateTime.now().toLocalDate().atStartOfDay());
+        stats.put("todayUnlocks", userAchievementMapper.selectCount(todayWrapper));
         return stats;
     }
 }

@@ -66,6 +66,12 @@ public class WechatMpService {
         return isAccountConfigured() && notBlank(props.getTemplateQuiz());
     }
 
+    /** Dream share: templateDream, else fall back to templateQuiz. */
+    public boolean isDreamConfigured() {
+        return isAccountConfigured()
+                && (notBlank(props.getTemplateDream()) || notBlank(props.getTemplateQuiz()));
+    }
+
     /** New order -> notify chef (做餐方). */
     public void notifyNewOrder(String orderNo, String userLabel, String dishSummary,
                                String priceText, String remark) {
@@ -245,6 +251,91 @@ public class WechatMpService {
             sendTemplate(openid, props.getTemplateQuiz(), data, pageUrl(path));
         } catch (Exception e) {
             log.error("WeChat quiz template failed (ignored): {}", e.getMessage());
+        }
+    }
+
+    /**
+     * 解梦分享 -> 只发给对方。
+     * 字段：name / user / time / remark。优先 templateDream，否则回落 templateQuiz；皆空则跳过。
+     */
+    /**
+     * 生理期预计提醒 -> 双方。
+     * 优先使用专用 templatePeriod；未配置时回落 todo/anniversary/dream/quiz。
+     * data 同时填充两套字段（date/days/type 与 user/time），微信只渲染模板中声明的字段，
+     * 多余字段会被忽略，因此无论模板内容是推荐版还是备选版都能正常显示。
+     */
+    public void notifyPeriodReminder(String predictedDate, String daysText) {
+        if (!isAccountConfigured()) {
+            log.debug("WeChat MP not configured, skip period reminder");
+            return;
+        }
+        try {
+            String tpl = firstTemplate(
+                    props.getTemplatePeriod(),
+                    props.getTemplateTodo(),
+                    props.getTemplateAnniversary(),
+                    props.getTemplateDream(),
+                    props.getTemplateQuiz());
+            if (!notBlank(tpl)) {
+                log.debug("WeChat MP no template for period reminder, skip");
+                return;
+            }
+            boolean dedicated = notBlank(props.getTemplatePeriod()) && tpl.equals(props.getTemplatePeriod());
+            boolean anniStyle = dedicated
+                    || tpl.equals(props.getTemplateTodo())
+                    || tpl.equals(props.getTemplateAnniversary());
+
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("name", kv("生理期提醒"));
+            data.put("remark", kv(anniStyle
+                    ? "记一下日历，互相照顾一下～"
+                    : safe(daysText, "临近") + " · 打开生理期小本看看"));
+            // 推荐版字段（todo/anniversary/专用模板）
+            data.put("date", kv(safe(predictedDate, "-")));
+            data.put("days", kv(safe(daysText, "临近")));
+            data.put("type", kv("period"));
+            // 备选版字段（dream/quiz 风格）
+            data.put("user", kv("布布大厨"));
+            data.put("time", kv(now()));
+
+            sendTemplate(props.getChefOpenid(), tpl, data, pageUrl("/period"));
+            if (!props.getOrdererOpenid().equals(props.getChefOpenid())) {
+                sendTemplate(props.getOrdererOpenid(), tpl, data, pageUrl("/period"));
+            }
+        } catch (Exception e) {
+            log.error("WeChat period reminder failed (ignored): {}", e.getMessage());
+        }
+    }
+
+    private String firstTemplate(String... ids) {
+        if (ids == null) return null;
+        for (String id : ids) {
+            if (notBlank(id)) return id;
+        }
+        return null;
+    }
+
+    public void notifyDreamShare(String sharerNickname, boolean sendToChef, Long dreamId) {
+        if (!isDreamConfigured()) {
+            log.debug("WeChat MP dream template not configured, skip");
+            return;
+        }
+        try {
+            String templateId = notBlank(props.getTemplateDream())
+                    ? props.getTemplateDream()
+                    : props.getTemplateQuiz();
+            String user = safe(sharerNickname, "家人");
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("name", kv("布布解梦"));
+            data.put("user", kv(user));
+            data.put("time", kv(now()));
+            data.put("remark", kv("对方发来一段梦话，点开就能看"));
+            String path = (dreamId != null) ? ("/dream?shared=" + dreamId) : "/dream";
+            String openid = sendToChef ? props.getChefOpenid() : props.getOrdererOpenid();
+            log.info("WeChat dream template idTail={} to={}", tail(templateId), tail(openid));
+            sendTemplate(openid, templateId, data, pageUrl(path));
+        } catch (Exception e) {
+            log.error("WeChat dream template failed (ignored): {}", e.getMessage());
         }
     }
 

@@ -1211,6 +1211,21 @@ _dialogState: null,
               return qd;
             }
           }
+          if (path !== '/dream') {
+            const dr = await self.api('/api/dream/pending-invite');
+            const dd = (dr && dr.code === 200) ? dr.data : null;
+            if (dd && dd.hasInvite) {
+              try {
+                await self.api('/api/dream/ack-invite', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ id: dd.id })
+                });
+              } catch (e) {}
+              self.showPlayInvite(dd);
+              return dd;
+            }
+          }
           self._playInviteBusy = false;
           return null;
         } catch (e) {
@@ -1288,22 +1303,30 @@ _dialogState: null,
       });
       document.getElementById('playInviteGoBtn').addEventListener('click', function () {
         const inv = LovePage._playInvite || {};
-        const jump = inv.jumpPath || (inv.type === 'quiz' ? '/quiz' : '/taste');
+        const jump = inv.jumpPath || (inv.type === 'quiz' ? '/quiz' : (inv.type === 'dream' ? '/dream' : '/taste'));
         LovePage.closePlayInvite({ skipNext: true });
         location.href = jump;
       });
     },
-    fillPlayInviteStage: function (isQuiz) {
+    fillPlayInviteStage: function (kind) {
       const stage = document.getElementById('playInviteStage');
       if (!stage) return;
-      const sparks = isQuiz
+      const isQuiz = kind === 'quiz';
+      const isDream = kind === 'dream';
+      const sparks = isDream
+        ? [[12, 16, '✨', 0], [78, 18, '🌙', 180], [16, 72, '✦', 90], [84, 68, '✨', 280], [8, 42, '💭', 220], [88, 40, '💕', 60]]
+        : isQuiz
         ? [[12, 16, '✨', 0], [78, 18, '💕', 180], [16, 72, '✦', 90], [84, 68, '✨', 280], [8, 42, '✏️', 220], [88, 40, '❓', 60]]
         : [[12, 16, '✨', 0], [78, 18, '💕', 180], [16, 72, '✦', 90], [84, 68, '✨', 280], [8, 42, '🍓', 220], [88, 40, '💫', 60]];
       const sparkHtml = sparks.map(function (s) {
         return '<span class="pi-spark" style="left:' + s[0] + '%;top:' + s[1] + '%;animation-delay:' + s[3] + 'ms">' + s[2] + '</span>';
       }).join('');
       let orbit;
-      if (isQuiz) {
+      if (isDream) {
+        orbit = [['🌙', '梦话'], ['💭', '听听'], ['💕', '贴贴']].map(function (c, i) {
+          return '<span class="pi-chip" style="animation-delay:' + (220 + i * 80) + 'ms">' + c[0] + ' ' + c[1] + '</span>';
+        }).join('');
+      } else if (isQuiz) {
         orbit = ['A', 'B', 'C', 'D'].map(function (k, i) {
           return '<span class="pi-opt" style="animation-delay:' + (220 + i * 80) + 'ms">' + k + '</span>';
         }).join('');
@@ -1314,9 +1337,9 @@ _dialogState: null,
         }).join('');
       }
       stage.innerHTML =
-        '<div class="pi-ribbon">' + (isQuiz ? '来答题' : '来选口味') + '</div>' +
+        '<div class="pi-ribbon">' + (isDream ? '来听梦' : (isQuiz ? '来答题' : '来选口味')) + '</div>' +
         '<div class="pi-glow"></div>' + sparkHtml +
-        '<div class="pi-hero">' + (isQuiz ? '❓' : '🍜') + '</div>' +
+        '<div class="pi-hero">' + (isDream ? '🌙' : (isQuiz ? '❓' : '🍜')) + '</div>' +
         '<div class="pi-orbit">' + orbit + '</div>';
     },
     showPlayInvite: function (inv) {
@@ -1326,11 +1349,13 @@ _dialogState: null,
       const title = document.getElementById('playInviteTitle');
       const msg = document.getElementById('playInviteMsg');
       const go = document.getElementById('playInviteGoBtn');
-      const isQuiz = !!(inv && inv.type === 'quiz');
-      title.textContent = (inv && inv.title) || (isQuiz ? '答题邀请' : '今日口味邀请');
-      msg.textContent = (inv && inv.message) || (isQuiz ? '对方出了一题，来答一下' : '对方选了今日口味，也来选一个');
-      if (go) go.textContent = isQuiz ? '去答题' : '去选口味';
-      self.fillPlayInviteStage(isQuiz);
+      const kind = (inv && inv.type) || 'taste';
+      const isQuiz = kind === 'quiz';
+      const isDream = kind === 'dream';
+      title.textContent = (inv && inv.title) || (isDream ? '梦话分享' : (isQuiz ? '答题邀请' : '今日口味邀请'));
+      msg.textContent = (inv && inv.message) || (isDream ? '对方发来一段梦话' : (isQuiz ? '对方出了一题，来答一下' : '对方选了今日口味，也来选一个'));
+      if (go) go.textContent = isDream ? '去看看' : (isQuiz ? '去答题' : '去选口味');
+      self.fillPlayInviteStage(kind);
       const mask = document.getElementById('playInviteMask');
       const card = mask.querySelector('.play-invite-card');
       mask.classList.remove('show');
@@ -1341,7 +1366,7 @@ _dialogState: null,
       }
       mask.classList.add('show');
       if (self.burstFx) {
-        self.burstFx(document.getElementById('playInviteStage'), isQuiz ? ['❓', '✨', '✏️', '💕'] : ['🍜', '✨', '💕', '🍮']);
+        self.burstFx(document.getElementById('playInviteStage'), isDream ? ['🌙', '✨', '💭', '💕'] : (isQuiz ? ['❓', '✨', '✏️', '💕'] : ['🍜', '✨', '💕', '🍮']));
       }
     },
     closePlayInvite: function (opts) {

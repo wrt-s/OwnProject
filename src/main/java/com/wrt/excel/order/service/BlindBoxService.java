@@ -19,14 +19,11 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * 盲盒服务
+ * 盲盒服务（开启不消耗爱心币；抽中享 8 折优惠）
  */
 @Slf4j
 @Service
 public class BlindBoxService {
-
-    /** 服务端固定盲盒费用，忽略客户端传入的 cost，防止改包白嫖 */
-    public static final int BLIND_BOX_COST = 30;
 
     /** 优惠有效时长（小时），按 Asia/Shanghai */
     public static final int DISCOUNT_HOURS = 24;
@@ -36,9 +33,6 @@ public class BlindBoxService {
 
     @Autowired
     private DislikeService dislikeService;
-
-    @Autowired
-    private CoinService coinService;
 
     @Autowired
     private BlindBoxRecordMapper blindBoxRecordMapper;
@@ -87,9 +81,9 @@ public class BlindBoxService {
     }
 
     /**
-     * 保存抽取记录（含 8 折优惠与 24 小时有效期）
+     * 保存抽取记录（含 8 折优惠与 24 小时有效期；不扣爱心币）
      */
-    public BlindBoxRecord saveRecord(Long userId, Dish dish, Integer cost) {
+    public BlindBoxRecord saveRecord(Long userId, Dish dish) {
         LocalDateTime now = LoveZone.now();
         int original = dish.getPrice() == null ? 0 : dish.getPrice();
         BlindBoxRecord record = new BlindBoxRecord();
@@ -102,7 +96,7 @@ public class BlindBoxService {
         record.setPriceType(OrderService.normalizePriceType(dish.getPriceType()));
         record.setExpiresAt(now.plusHours(DISCOUNT_HOURS));
         record.setUsedOrderId(null);
-        record.setCostCoins(cost != null ? cost : 0);
+        record.setCostCoins(0);
         record.setCreatedAt(now);
         blindBoxRecordMapper.insert(record);
         return record;
@@ -159,16 +153,15 @@ public class BlindBoxService {
     }
 
     /**
-     * 扣币 + 抽菜 + 记流水；任一步失败整单回滚（含退回已扣币）
+     * 抽菜 + 记流水；不消耗爱心币。任一步失败整单回滚。
      */
     @Transactional(rollbackFor = Exception.class)
-    public Map<String, Object> drawAndCharge(Long userId) {
-        coinService.useCoins(userId, BLIND_BOX_COST, "use_blind_box", "盲盒点单费用", null);
+    public Map<String, Object> drawFree(Long userId) {
         Dish dish = drawBlindBox(userId);
         if (dish == null) {
             throw new IllegalArgumentException("没有可用的菜品进行抽取");
         }
-        BlindBoxRecord record = saveRecord(userId, dish, BLIND_BOX_COST);
+        BlindBoxRecord record = saveRecord(userId, dish);
         Map<String, Object> out = new HashMap<>();
         out.put("dish", dish);
         out.put("record", record);
@@ -178,23 +171,5 @@ public class BlindBoxService {
         out.put("expiresAt", record.getExpiresAt());
         out.put("recordId", record.getId());
         return out;
-    }
-
-    /** @deprecated 请用 drawAndCharge；保留仅兼容旧调用 */
-    public boolean tryDeductCost(Long userId, Integer cost) {
-        try {
-            int realCost = BLIND_BOX_COST;
-            Integer balance = coinService.getBalance(userId);
-            if (balance < realCost) {
-                log.warn("用户 {} 爱心币余额不足: {} < {}", userId, balance, realCost);
-                return false;
-            }
-            coinService.useCoins(userId, realCost, "use_blind_box", "盲盒点单费用", null);
-            log.info("用户 {} 扣除盲盒费用 {} 爱心币", userId, realCost);
-            return true;
-        } catch (Exception e) {
-            log.error("扣除盲盒费用失败", e);
-            return false;
-        }
     }
 }

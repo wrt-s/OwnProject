@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" aria-label="小一二">
+  <title>小一二 · 贴纸结构原创稿（非第三方 IP 复刻）</title>
+  <ellipse cx="100" cy="172" rx="50" ry="14" fill="rgba(92,64,51,.08)"/>
+  <!-- 梨形躯干：大头短身，贴近常见贴纸比例 -->
+  <path id="yier-body" d="M48 108 C48 62 152 62 152 108 C152 132 128 148 100 150 C72 148 48 132 48 108 Z" fill="#FFFDFB" stroke="#5C4033" stroke-width="4" stroke-linejoin="round"/>
+  <!-- 圆耳（深色，贴纸常用对比） -->
+  <circle cx="62" cy="56" r="17" fill="#4A3428" stroke="#5C4033" stroke-width="3"/>
+  <circle cx="138" cy="56" r="17" fill="#4A3428" stroke="#5C4033" stroke-width="3"/>
+  <!-- 女生：粉蝴蝶结（与布布领结区分） -->
+  <g class="yier-bow">
+    <path d="M86 44 Q100 34 114 44 L110 54 Q100 49 90 54 Z" fill="#F8A5C2" stroke="#5C4033" stroke-width="2"/>
+    <circle cx="100" cy="46" r="5" fill="#E85A7A" stroke="#5C4033" stroke-width="2"/>
+  </g>
+  <ellipse class="yier-blush" cx="72" cy="108" rx="13" ry="9" fill="#FFB8C9" opacity=".9"/>
+  <ellipse class="yier-blush" cx="128" cy="108" rx="13" ry="9" fill="#FFB8C9" opacity=".9"/>
+  <g class="yier-eyes">
+    <circle class="yier-eye" cx="82" cy="96" r="5.5" fill="#3D2914"/>
+    <circle class="yier-eye" cx="118" cy="96" r="5.5" fill="#3D2914"/>
+    <rect class="yier-eyelid" x="73" y="89" width="18" height="13" rx="6" fill="#FFFDFB" style="transform-origin:82px 96px"/>
+    <rect class="yier-eyelid" x="109" y="89" width="18" height="13" rx="6" fill="#FFFDFB" style="transform-origin:118px 96px"/>
+  </g>
+  <path class="yier-mouth" d="M90 118 Q94 124 98 118 Q102 124 106 118 Q102 112 98 118 Q94 112 90 118 Z" fill="none" stroke="#5C4033" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <ellipse cx="52" cy="118" rx="11" ry="14" fill="#FFFDFB" stroke="#5C4033" stroke-width="3"/>
+  <ellipse cx="148" cy="118" rx="11" ry="14" fill="#FFFDFB" stroke="#5C4033" stroke-width="3"/>
+  <ellipse cx="84" cy="148" rx="13" ry="8" fill="#FFFDFB" stroke="#5C4033" stroke-width="3"/>
+  <ellipse cx="116" cy="148" rx="13" ry="8" fill="#FFFDFB" stroke="#5C4033" stroke-width="3"/>
+  <ellipse class="yier-foot-mark" cx="84" cy="148" rx="6" ry="4" fill="#4A3428" opacity=".85"/>
+  <ellipse class="yier-foot-mark" cx="116" cy="148" rx="6" ry="4" fill="#4A3428" opacity=".85"/>
+  <g class="yier-snot" opacity="0">
+    <circle cx="128" cy="86" r="10" fill="#D4ECFF" stroke="#5C4033" stroke-width="2"/>
+    <circle cx="132" cy="86" r="6" fill="#E8F4FF"/>
+  </g>
+</svg>

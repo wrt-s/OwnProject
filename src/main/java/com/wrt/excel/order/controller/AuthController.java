@@ -1,6 +1,7 @@
 package com.wrt.excel.order.controller;
 
 import com.wrt.excel.order.dto.LoginRequest;
+import com.wrt.excel.order.dto.RegisterRequest;
 import com.wrt.excel.order.entity.OperationLog;
 import com.wrt.excel.order.entity.User;
 import com.wrt.excel.order.service.AuthService;
@@ -87,6 +88,55 @@ public class AuthController {
             result.put("message", "登录失败，请稍后重试");
             saveLoginLog(null, phone, "登录失败", "登录异常",
                     "/api/auth/login", "POST", phone, 0, e.getMessage(), ip, System.currentTimeMillis() - t0);
+        }
+        return result;
+    }
+
+    @PostMapping("/register")
+    public Map<String, Object> register(@RequestBody RegisterRequest req,
+                                        HttpSession session,
+                                        HttpServletRequest request,
+                                        HttpServletResponse response) {
+        Map<String, Object> result = new HashMap<>();
+        String ip = clientIp(request);
+        long t0 = System.currentTimeMillis();
+        try {
+            if (req == null) {
+                throw new IllegalArgumentException("请求参数为空");
+            }
+            // 注册是唯一免登录写库的入口，先按 IP 限流（通过即计数，失败请求也算一次）
+            // remoteIp 取 TCP 来源防伪造，ip 为 X-Forwarded-For 解析值，两个维度任一超限都拒绝
+            loveRateLimitService.assertRegisterAllowed(request.getRemoteAddr(), ip);
+            User user = authService.register(
+                    req.getPhone(), req.getPassword(), req.getNickname(),
+                    req.getMode(), req.getInviteCode(), req.getFamilyName(), session);
+            boolean remember = req.getRememberMe() == null || Boolean.TRUE.equals(req.getRememberMe());
+            authService.applySessionTtl(session, remember);
+            rememberMeService.issue(response, user.getId(), remember);
+            saveLoginLog(user.getId(), user.getNickname(), "注册", "用户注册成功并加入家庭",
+                    "/api/auth/register", "POST", req.getPhone(), 1, null, ip,
+                    System.currentTimeMillis() - t0);
+            result.put("code", 200);
+            result.put("message", "注册成功");
+            result.put("data", authService.toPublicProfile(user));
+        } catch (RateLimitExceededException e) {
+            saveLoginLog(null, req != null ? req.getPhone() : null, "注册失败", "注册失败: 提交过于频繁",
+                    "/api/auth/register", "POST", req != null ? req.getPhone() : null, 0, e.getMessage(), ip,
+                    System.currentTimeMillis() - t0);
+            throw e;
+        } catch (IllegalArgumentException e) {
+            result.put("code", 400);
+            result.put("message", e.getMessage());
+            saveLoginLog(null, req != null ? req.getPhone() : null, "注册失败", "注册失败: " + e.getMessage(),
+                    "/api/auth/register", "POST", req != null ? req.getPhone() : null, 0, e.getMessage(), ip,
+                    System.currentTimeMillis() - t0);
+        } catch (Exception e) {
+            log.error("注册失败", e);
+            result.put("code", 500);
+            result.put("message", "注册失败，请稍后重试");
+            saveLoginLog(null, req != null ? req.getPhone() : null, "注册失败", "注册异常",
+                    "/api/auth/register", "POST", req != null ? req.getPhone() : null, 0, e.getMessage(), ip,
+                    System.currentTimeMillis() - t0);
         }
         return result;
     }

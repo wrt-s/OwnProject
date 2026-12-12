@@ -35,6 +35,9 @@ public class OrderController {
     
     @Autowired
     private DashboardService dashboardService;
+
+    @Autowired
+    private AuthService authService;
     
     /**
      * 创建订单 — 强制使用 Session 用户，忽略客户端 userId
@@ -84,7 +87,7 @@ public class OrderController {
     public Map<String, Object> getUserOrders(@PathVariable Long userId, HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
-            Long uid = AuthService.resolveTargetUserId(session, userId);
+            Long uid = authService.resolveTargetUserId(session, userId);
             List<Order> orders = orderService.getUserOrders(uid);
             result.put("code", 200);
             result.put("message", "success");

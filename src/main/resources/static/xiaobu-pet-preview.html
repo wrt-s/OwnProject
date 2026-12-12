@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>养布布 · 界面预览</title>
+<style>
+  :root {
+    --rose: #E85A7A;
+    --rose-soft: #FFF1F4;
+    --rose-line: #F3D5DC;
+    --bg-top: #FCE8EE;
+    --card: #fff;
+    --text: #2C292A;
+    --muted: #9A9295;
+    --radius: 18px;
+    --shadow: 0 2px 12px rgba(44,41,42,.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: linear-gradient(180deg, #E8D4DC 0%, #B8A0A8 100%);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .phone {
+    width: 390px;
+    max-width: 100%;
+    height: 844px;
+    border-radius: 44px;
+    background: linear-gradient(180deg, var(--bg-top), #F7F4F5 28%);
+    box-shadow: 0 24px 64px rgba(0,0,0,.25), inset 0 0 0 10px #1a1a1a;
+    overflow: hidden;
+    position: relative;
+  }
+  .notch {
+    position: absolute;
+    top: 0; left: 50%;
+    transform: translateX(-50%);
+    width: 120px; height: 28px;
+    background: #1a1a1a;
+    border-radius: 0 0 18px 18px;
+    z-index: 10;
+  }
+  .screen { padding: 48px 18px 24px; height: 100%; overflow: hidden; }
+  .header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .back {
+    width: 36px; height: 36px; border-radius: 12px;
+    border: 1px solid var(--rose-line);
+    background: var(--card);
+    font-size: 20px; color: var(--rose);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .titles h1 { font-size: 20px; font-weight: 800; color: var(--text); }
+  .titles p { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .stage {
+    position: relative;
+    height: 220px;
+    border-radius: var(--radius);
+    background: linear-gradient(180deg, #FFF8FA 0%, #FFE8EF 55%, #FCE0E8 100%);
+    border: 1px solid var(--rose-line);
+    margin-bottom: 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding-bottom: 16px;
+    overflow: hidden;
+  }
+  .hearts { position: absolute; top: 24px; left: 20px; font-size: 14px; opacity: .5; letter-spacing: 8px; }
+  .avatar-wrap { position: relative; margin-top: 8px; }
+  .avatar-wrap img {
+    width: 112px; height: 112px;
+    border-radius: 50%;
+    border: 4px solid #fff;
+    box-shadow: var(--shadow);
+    object-fit: cover;
+  }
+  .avatar-wrap .chef-hat {
+    position: absolute;
+    top: -18px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 28px;
+  }
+  .bubble {
+    position: absolute;
+    top: 36px; right: 16px;
+    max-width: 110px;
+    background: var(--card);
+    border: 1px solid var(--rose-line);
+    border-radius: 14px;
+    padding: 8px 10px;
+    font-size: 11px;
+    line-height: 1.35;
+    color: var(--text);
+    box-shadow: var(--shadow);
+  }
+  .badge-row { display: flex; gap: 8px; margin-top: 10px; }
+  .badge {
+    font-size: 11px; font-weight: 700;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(255,255,255,.85);
+    border: 1px solid var(--rose-line);
+    color: var(--rose);
+  }
+  .card {
+    background: var(--card);
+    border-radius: var(--radius);
+    border: 1px solid var(--rose-line);
+    padding: 14px;
+    box-shadow: var(--shadow);
+    margin-bottom: 12px;
+  }
+  .stat-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .stat-row:last-child { margin-bottom: 0; }
+  .stat-row .ico { width: 22px; text-align: center; font-size: 14px; }
+  .stat-row .lbl { width: 42px; font-size: 12px; color: #5C5658; }
+  .bar { flex: 1; height: 10px; background: #F3E8EB; border-radius: 999px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; border-radius: 999px; }
+  .stat-row .pct { width: 36px; font-size: 11px; font-weight: 700; text-align: right; color: var(--muted); }
+  .contrib { display: flex; align-items: center; justify-content: space-between; }
+  .contrib .users { display: flex; gap: 8px; align-items: center; width: 100%; }
+  .contrib .u { text-align: center; flex-shrink: 0; }
+  .contrib .u .dot {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    background: var(--rose-soft);
+    border: 2px solid var(--rose-line);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px; margin: 0 auto 4px;
+  }
+  .contrib .u span { font-size: 10px; color: var(--muted); }
+  .contrib .split { flex: 1; margin: 0 8px; height: 8px; border-radius: 999px; background: #F3E8EB; overflow: hidden; display: flex; }
+  .contrib .split .a { background: var(--rose); width: 55%; }
+  .contrib .split .b { background: #F8B4C4; flex: 1; }
+  .actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .act {
+    background: var(--card);
+    border: 1px solid var(--rose-line);
+    border-radius: 14px;
+    padding: 12px 6px;
+    text-align: center;
+    box-shadow: var(--shadow);
+  }
+  .act .e { font-size: 22px; }
+  .act .t { font-size: 11px; font-weight: 700; margin-top: 4px; color: var(--text); }
+  .act.primary {
+    background: linear-gradient(180deg, #FF6B8A, var(--rose));
+    border-color: transparent;
+    color: #fff;
+  }
+  .act.primary .t { color: #fff; }
+  .caption { text-align: center; margin-top: 14px; font-size: 11px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="notch"></div>
+  <div class="screen">
+    <header class="header">
+      <div class="back">‹</div>
+      <div class="titles">
+        <h1>养布布</h1>
+        <p>家里的小布崽 · 一起照顾</p>
+      </div>
+    </header>
+    <div class="stage">
+      <div class="hearts">♥ ♥ ♥</div>
+      <div class="bubble">今天也要好好吃饭哦～</div>
+      <div class="avatar-wrap">
+        <span class="chef-hat">👨‍🍳</span>
+        <img src="/img/xiaobu-avatar.jpg" alt="小布">
+      </div>
+      <div class="badge-row">
+        <span class="badge">Lv.8 小厨布</span>
+        <span class="badge">默契 💕 68</span>
+      </div>
+    </div>
+    <div class="card">
+      <div class="stat-row"><span class="ico">🍱</span><span class="lbl">饱食</span><div class="bar"><span style="width:72%;background:linear-gradient(90deg,#F8B4C4,#E85A7A)"></span></div><span class="pct">72</span></div>
+      <div class="stat-row"><span class="ico">💗</span><span class="lbl">心情</span><div class="bar"><span style="width:85%;background:linear-gradient(90deg,#FFB8D0,#E85A7A)"></span></div><span class="pct">85</span></div>
+      <div class="stat-row"><span class="ico">✨</span><span class="lbl">清洁</span><div class="bar"><span style="width:60%;background:linear-gradient(90deg,#A8E6CF,#22A06B)"></span></div><span class="pct">60</span></div>
+      <div class="stat-row"><span class="ico">⚡</span><span class="lbl">精力</span><div class="bar"><span style="width:90%;background:linear-gradient(90deg,#FFD89B,#D97706)"></span></div><span class="pct">90</span></div>
+    </div>
+    <div class="card contrib">
+      <div class="users">
+        <div class="u"><div class="dot">🍜</div><span>点单方</span></div>
+        <div class="split"><div class="a"></div><div class="b"></div></div>
+        <div class="u"><div class="dot">👩‍🍳</div><span>做餐方</span></div>
+      </div>
+    </div>
+    <p style="font-size:10px;color:var(--muted);text-align:center;margin:-6px 0 12px">本周照顾 55% · 45%</p>
+    <div class="actions">
+      <div class="act primary"><div class="e">🍱</div><div class="t">喂食</div></div>
+      <div class="act"><div class="e">🧼</div><div class="t">梳洗</div></div>
+      <div class="act"><div class="e">🎾</div><div class="t">陪玩</div></div>
+      <div class="act"><div class="e">😴</div><div class="t">小憩</div></div>
+      <div class="act"><div class="e">👋</div><div class="t">催TA</div></div>
+      <div class="act"><div class="e">💬</div><div class="t">听布布说</div></div>
+    </div>
+    <p class="caption">概念预览 · 非最终实现</p>
+  </div>
+</div>
+</body>
+</html>

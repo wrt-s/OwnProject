@@ -1,7 +1,7 @@
 -- 今日口味 + 给对方出题（可重复执行）
--- 目标库：love_app
+-- 本地 IDEA 常用库 love_order_system；Docker/compose 常用 love_app，执行前请 USE 对应库。
 -- 本脚本不要在未确认的环境下对线上直接执行。
-USE love_app;
+USE love_order_system;
 
 CREATE TABLE IF NOT EXISTS `taste_pick` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '记录ID',

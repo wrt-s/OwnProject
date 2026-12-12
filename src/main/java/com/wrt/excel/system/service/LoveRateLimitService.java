@@ -8,6 +8,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 
@@ -23,6 +25,7 @@ public class LoveRateLimitService {
     private static final String LOGIN_IP = "login:ip:";
     private static final String CHAT_USER = "chat:user:";
     private static final String CHAT_IP = "chat:ip:";
+    private static final String REGISTER_IP = "register:ip:";
 
     private final LoveRateLimitProperties properties;
     private final LongSupplier clock;
@@ -117,6 +120,84 @@ public class LoveRateLimitService {
         }
         record(key + ":m", minuteMs);
         record(key + ":h", hourMs);
+    }
+
+    /**
+     * 注册限流：按来源 IP 分「每分钟 / 每小时 / 每天」三档滑动窗口。
+     * 通过校验即计入一次（无论后续注册是否成功），避免无效请求刷爆建表与日志。
+     * <p>
+     * 同时用两个维度计数，任一超限即拦截：
+     * <ul>
+     *   <li>remoteIp：TCP 连接来源，客户端无法伪造；</li>
+     *   <li>clientIp：X-Forwarded-For / X-Real-IP 解析值，仅在经过代理时有意义。</li>
+     * </ul>
+     * 线上 80 端口直连容器时没有可信代理，攻击者可随意伪造 X-Forwarded-For，
+     * 只用 clientIp 会被逐个伪造头绕过；加上 remoteIp 兜底后这条路堵死。
+     * 手机号维度不单独计数：同一手机号重复注册会被唯一性校验拦住。
+     */
+    public void assertRegisterAllowed(String remoteIp, String clientIp) {
+        LoveRateLimitProperties.Register cfg = properties.getRegister();
+        List<String> keys = registerKeys(remoteIp, clientIp);
+        long minuteMs = 60_000L;
+        long hourMs = 3_600_000L;
+        long dayMs = 86_400_000L;
+        int perMinute = Math.max(1, cfg.getIpMaxPerMinute());
+        int perHour = Math.max(1, cfg.getIpMaxPerHour());
+        int perDay = Math.max(1, cfg.getIpMaxPerDay());
+
+        for (String key : keys) {
+            Long minuteWait = remainingLockMs(key + ":m", perMinute, minuteMs);
+            if (minuteWait != null) {
+                long seconds = msToSecondsCeil(minuteWait);
+                log.warn("注册限流触发: window=minute, wait={}s", seconds);
+                throw new RateLimitExceededException(registerLockMessage(seconds), seconds);
+            }
+            Long hourWait = remainingLockMs(key + ":h", perHour, hourMs);
+            if (hourWait != null) {
+                long seconds = msToSecondsCeil(hourWait);
+                log.warn("注册限流触发: window=hour, wait={}s", seconds);
+                throw new RateLimitExceededException(registerLockMessage(seconds), seconds);
+            }
+            Long dayWait = remainingLockMs(key + ":d", perDay, dayMs);
+            if (dayWait != null) {
+                long seconds = msToSecondsCeil(dayWait);
+                log.warn("注册限流触发: window=day, wait={}s", seconds);
+                throw new RateLimitExceededException(registerLockMessage(seconds), seconds);
+            }
+        }
+        // 全部窗口通过，两个维度各记一次
+        for (String key : keys) {
+            record(key + ":m", minuteMs);
+            record(key + ":h", hourMs);
+            record(key + ":d", dayMs);
+        }
+    }
+
+    /** remote / client 两个 key，值为空时归入 unknown 桶，避免无 IP 时完全不限流。 */
+    private static List<String> registerKeys(String remoteIp, String clientIp) {
+        List<String> keys = new ArrayList<>(2);
+        String remote = normalizeIp(remoteIp);
+        keys.add(REGISTER_IP + "remote:" + (remote != null ? remote : "unknown"));
+        String client = normalizeIp(clientIp);
+        if (client != null) {
+            String clientKey = REGISTER_IP + "client:" + client;
+            if (!keys.contains(clientKey)) {
+                keys.add(clientKey);
+            }
+        }
+        return keys;
+    }
+
+    static String registerLockMessage(long retryAfterSeconds) {
+        if (retryAfterSeconds <= 60) {
+            return "操作太频繁了，请 " + Math.max(1L, retryAfterSeconds) + " 秒后再试";
+        }
+        long minutes = Math.max(1L, (retryAfterSeconds + 59) / 60);
+        if (minutes < 60) {
+            return "注册太频繁了，请 " + minutes + " 分钟后再试";
+        }
+        long hours = Math.max(1L, (minutes + 59) / 60);
+        return "注册太频繁了，请 " + hours + " 小时后再试";
     }
 
     static String loginLockMessage(long retryAfterSeconds) {

@@ -80,6 +80,16 @@
 }
 .xb-typing { font-size:12px; color:var(--muted); padding-left:40px; }
 .xb-row.bot { flex-wrap:wrap; }
+.xb-route-tag {
+  flex-basis:100%;
+  margin:2px 0 0 40px;
+  font-size:10px;
+  color:var(--muted,#9a8a92);
+  line-height:1.2;
+}
+.xb-route-tag.ai { color:#6b8cff; }
+.xb-route-tag.hybrid { color:#c2703f; }
+.xb-route-tag.offline { color:#b56576; }
 .xb-nav {
   flex-basis:100%; margin:0 0 0 40px; font-size:12px; color:#E85A7A;
   text-decoration:none; font-weight:600;
@@ -124,6 +134,12 @@
 <script>
 const LS_KEY = 'love_xiaobu_history_v1';
 const CART_KEY = 'love_cart';
+const REPLY_ROUTE_LABELS = {
+  local: '本地规则',
+  ai: '小布 AI',
+  hybrid: 'AI·本地兜底',
+  offline: '未接大脑'
+};
 let chatHistory = [];
 let botConfig = {
   displayName: '小布',
@@ -209,7 +225,11 @@ function userAvatarNode() {
   }
   return av;
 }
-function appendBubble(role, text) {
+function replyRouteLabel(route) {
+  if (!route) return '';
+  return REPLY_ROUTE_LABELS[route] || '';
+}
+function appendBubble(role, text, route) {
   const box = document.getElementById('xbMsgs');
   const row = document.createElement('div');
   row.className = 'xb-row ' + (role === 'user' ? 'me' : 'bot');
@@ -228,6 +248,15 @@ function appendBubble(role, text) {
     row.appendChild(userAvatarNode());
   }
   row.appendChild(bubble);
+  if (role === 'assistant') {
+    const lbl = replyRouteLabel(route);
+    if (lbl) {
+      const tag = document.createElement('div');
+      tag.className = 'xb-route-tag' + (route ? (' ' + route) : '');
+      tag.textContent = lbl;
+      row.appendChild(tag);
+    }
+  }
   box.appendChild(row);
   box.scrollTop = box.scrollHeight;
 }
@@ -238,7 +267,7 @@ function renderAll() {
     appendBubble('assistant', botConfig.welcomeText || '嗨～我是小布呀～');
     return;
   }
-  chatHistory.forEach(h => appendBubble(h.role === 'user' ? 'user' : 'assistant', h.content));
+  chatHistory.forEach(h => appendBubble(h.role === 'user' ? 'user' : 'assistant', h.content, h.route));
 }
 function quick(t) {
   document.getElementById('xbInput').value = t;
@@ -441,6 +470,11 @@ function attachNavigate(data) {
   });
   box.scrollTop = box.scrollHeight;
 }
+function pushAssistantMessage(reply, route) {
+  chatHistory.push({ role:'assistant', content: reply, route: route || undefined });
+  saveLocal();
+  appendBubble('assistant', reply, route);
+}
 async function sendChat() {
   const input = document.getElementById('xbInput');
   const btn = document.getElementById('xbSend');
@@ -459,7 +493,15 @@ async function sendChat() {
       method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)
     });
     const data = r && r.data ? r.data : null;
+    let replyRoute = data && data.replyRoute ? String(data.replyRoute) : '';
     let reply = (data && data.reply) || r.message || '小布没说清楚…';
+    if (!replyRoute && (r.code === 503 || (r.message && String(r.message).indexOf('DEEPSEEK') >= 0))) {
+      replyRoute = 'offline';
+    } else if (!replyRoute && r.code === 200 && data && data.action === 'chat' && data.reply) {
+      replyRoute = 'ai';
+    } else if (!replyRoute && r.code === 200 && data && data.action && data.action !== 'chat') {
+      replyRoute = 'local';
+    }
     if (r.code === 200 && data && data.action === 'add_dishes') {
       // 加购：先落盘，成功气泡只能在 durable write 之后出现
       const actionOk = await applyAction(data);
@@ -471,33 +513,22 @@ async function sendChat() {
         // 仅使用后端确认后的成功文案（忽略可能泄漏的 r.message）
         reply = data.reply || '好～已经加进购物车啦，去点单页确认一下呀～';
       }
-      chatHistory.push({ role:'assistant', content: reply });
-      saveLocal();
-      appendBubble('assistant', reply);
+      pushAssistantMessage(reply, replyRoute);
     } else if (r.code === 200) {
-      chatHistory.push({ role:'assistant', content: reply });
-      saveLocal();
-      appendBubble('assistant', reply);
+      pushAssistantMessage(reply, replyRoute);
       await applyAction(data);
     } else if (r.code === 402 || r.code === 503 || r.code === 502 || r.code === 504) {
-      chatHistory.push({ role:'assistant', content: reply });
-      saveLocal();
-      appendBubble('assistant', reply);
+      const errRoute = replyRoute || (r.code === 503 ? 'offline' : 'ai');
+      pushAssistantMessage(reply, errRoute);
     } else if (r.code && r.code !== 200) {
-      chatHistory.push({ role:'assistant', content: reply });
-      saveLocal();
-      appendBubble('assistant', reply);
+      pushAssistantMessage(reply, replyRoute);
       LovePage.toast(r.message || '发送失败');
     } else {
-      chatHistory.push({ role:'assistant', content: reply });
-      saveLocal();
-      appendBubble('assistant', reply);
+      pushAssistantMessage(reply, replyRoute);
     }
   } catch (e) {
     const fail = '网络不太好，小布没收到～';
-    chatHistory.push({ role:'assistant', content: fail });
-    saveLocal();
-    appendBubble('assistant', fail);
+    pushAssistantMessage(fail, '');
   } finally {
     btn.disabled = false;
     document.getElementById('xbTyping').hidden = true;

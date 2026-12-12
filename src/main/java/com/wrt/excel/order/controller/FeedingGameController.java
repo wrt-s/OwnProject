@@ -23,6 +23,9 @@ public class FeedingGameController {
     @Autowired
     private FeedingGameService feedingGameService;
 
+    @Autowired
+    private AuthService authService;
+
     /**
      * 双方互动概览：对方信息、自己/对方最高分与最近局。
      */
@@ -105,7 +108,7 @@ public class FeedingGameController {
                                           HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
-            Long uid = AuthService.resolveTargetUserId(session, userId);
+            Long uid = authService.resolveTargetUserId(session, userId);
             List<FeedingGameRecord> history = feedingGameService.getUserGameHistory(uid, limit);
             result.put("code", 200);
             result.put("message", "success");
@@ -122,7 +125,7 @@ public class FeedingGameController {
     public Map<String, Object> getBestScore(@PathVariable Long userId, HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
-            Long uid = AuthService.resolveTargetUserId(session, userId);
+            Long uid = authService.resolveTargetUserId(session, userId);
             FeedingGameRecord bestRecord = feedingGameService.getUserBestScore(uid);
             result.put("code", 200);
             result.put("message", "success");
@@ -139,7 +142,7 @@ public class FeedingGameController {
     public Map<String, Object> getStats(@PathVariable Long userId, HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
-            Long uid = AuthService.resolveTargetUserId(session, userId);
+            Long uid = authService.resolveTargetUserId(session, userId);
             Map<String, Object> stats = feedingGameService.getUserStats(uid);
             result.put("code", 200);
             result.put("message", "success");

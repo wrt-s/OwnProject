@@ -199,7 +199,29 @@ public class FavoriteService {
         stats.put("uniqueUsers", uniqueUsers);
         stats.put("uniqueDishes", uniqueDishes);
         stats.put("todayFavorites", todayFavorites);
-        
+
+        return stats;
+    }
+
+    /** 家庭维度收藏统计：只统计指定用户范围内的收藏数据 */
+    public Map<String, Object> getFamilyFavoriteStats(java.util.List<Long> userIds) {
+        Map<String, Object> stats = new HashMap<>();
+
+        stats.put("totalFavorites", dishFavoriteMapper.selectCount(
+                new LambdaQueryWrapper<DishFavorite>().in(DishFavorite::getUserId, userIds)));
+
+        LambdaQueryWrapper<DishFavorite> userWrapper = new LambdaQueryWrapper<>();
+        userWrapper.select(DishFavorite::getUserId).in(DishFavorite::getUserId, userIds).groupBy(DishFavorite::getUserId);
+        stats.put("uniqueUsers", dishFavoriteMapper.selectCount(userWrapper));
+
+        LambdaQueryWrapper<DishFavorite> dishWrapper = new LambdaQueryWrapper<>();
+        dishWrapper.select(DishFavorite::getDishId).in(DishFavorite::getUserId, userIds).groupBy(DishFavorite::getDishId);
+        stats.put("uniqueDishes", dishFavoriteMapper.selectCount(dishWrapper));
+
+        stats.put("todayFavorites", dishFavoriteMapper.selectCount(
+                new LambdaQueryWrapper<DishFavorite>().in(DishFavorite::getUserId, userIds)
+                        .ge(DishFavorite::getCreatedAt, java.time.LocalDate.now().atStartOfDay())));
+
         return stats;
     }
 }

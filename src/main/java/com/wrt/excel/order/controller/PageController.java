@@ -28,6 +28,24 @@ public class PageController {
         return "login";
     }
 
+    /** H5 注册页（创建/加入家庭） */
+    @GetMapping("/register")
+    public String register() {
+        return "register";
+    }
+
+    /** 家庭管理页 */
+    @GetMapping("/family")
+    public String family() {
+        return "family";
+    }
+
+    /** 一二布布图库页 */
+    @GetMapping("/gallery")
+    public String gallery() {
+        return "gallery";
+    }
+
     /** 个人资料：昵称、头像、密码 */
     @GetMapping("/profile")
     public String profile() {
@@ -138,5 +156,20 @@ public class PageController {
     @GetMapping("/quiz")
     public String quiz() {
         return "quiz";
+    }
+
+    @GetMapping("/fortune")
+    public String fortune() {
+        return "fortune";
+    }
+
+    @GetMapping("/dream")
+    public String dream() {
+        return "dream";
+    }
+
+    @GetMapping("/period")
+    public String period() {
+        return "period";
     }
 }

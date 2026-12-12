@@ -19,7 +19,7 @@ import java.util.Set;
 
 /**
  * 简易鉴权：
- * - 公开：登录、静态 css/js/img、App 版本检查、/uploads/apk/**
+ * - 公开：登录、隐私政策、静态 css/js/img、App 版本检查、/uploads/apk/**
  * - 需登录：菜品/分类、业务上传图、下单、取消、玩法、币操作等
  * - 做餐方 CHEF：订单状态变更、看板、操作日志、加币、菜品删除/上下架
  * - 点单方 ORDERER：可新增菜品、维护菜品图片与信息；看板返回 403 页面
@@ -35,6 +35,7 @@ public class AuthInterceptor implements HandlerInterceptor {
     /** 完全公开的 API 前缀/路径 */
     private static final Set<String> PUBLIC_EXACT = Set.of(
             "/api/auth/login",
+            "/api/auth/register",
             "/api/auth/me",
             "/api/wechat/callback",
             "/api/app/version"
@@ -59,6 +60,10 @@ public class AuthInterceptor implements HandlerInterceptor {
             if (path.startsWith("/actuator")) {
                 writeJson(response, 401, "未授权");
                 return false;
+            }
+            // 隐私政策：应用市场上架与用户查阅，须匿名可开
+            if (path.equals("/privacy.html")) {
+                return true;
             }
             // APK / 版本清单保持可匿名下载；其它业务上传图需登录（401，避免 <img> 被重定向到登录页 HTML）
             if (isPublicApkUpload(path)) {
@@ -169,6 +174,13 @@ public class AuthInterceptor implements HandlerInterceptor {
 
         // 操作日志等后台
         if (path.startsWith("/api/operation-log") || path.startsWith("/api/operationLog")) {
+            return true;
+        }
+        // 全站/家庭统计类接口：收敛为做餐方(CHEF)可查看
+        if (path.equals("/api/online/stats") || path.equals("/api/online/count")) {
+            return true;
+        }
+        if (path.endsWith("/stats/global")) {
             return true;
         }
         // 点单方在线状态仅做餐方

@@ -21,6 +21,9 @@ public class AchievementController {
     
     @Autowired
     private AchievementService achievementService;
+
+    @Autowired
+    private AuthService authService;
     
     /**
      * 获取用户已解锁的成就列表
@@ -29,7 +32,7 @@ public class AchievementController {
     public Map<String, Object> getUnlockedAchievements(@PathVariable Long userId, HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
-            Long uid = AuthService.resolveTargetUserId(session, userId);
+            Long uid = authService.resolveTargetUserId(session, userId);
             List<Map<String, Object>> achievements = achievementService.getUserUnlockedAchievements(uid);
             result.put("code", 200);
             result.put("message", "success");
@@ -49,7 +52,7 @@ public class AchievementController {
     public Map<String, Object> getAllAchievements(@PathVariable Long userId, HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
-            Long uid = AuthService.resolveTargetUserId(session, userId);
+            Long uid = authService.resolveTargetUserId(session, userId);
             List<Map<String, Object>> achievements = achievementService.getAllAchievementsWithStatus(uid);
             result.put("code", 200);
             result.put("message", "success");
@@ -69,7 +72,7 @@ public class AchievementController {
     public Map<String, Object> getAchievementStats(@PathVariable Long userId, HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
-            Long uid = AuthService.resolveTargetUserId(session, userId);
+            Long uid = authService.resolveTargetUserId(session, userId);
             Map<String, Object> stats = achievementService.getAchievementStats(uid);
             result.put("code", 200);
             result.put("message", "success");
@@ -87,10 +90,10 @@ public class AchievementController {
      * @return 全局统计信息
      */
     @GetMapping("/stats/global")
-    public Map<String, Object> getGlobalAchievementStats() {
+    public Map<String, Object> getGlobalAchievementStats(HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
-            Map<String, Object> stats = achievementService.getGlobalAchievementStats();
+            Map<String, Object> stats = achievementService.getFamilyAchievementStats(authService.familyUserIds(session));
             result.put("code", 200);
             result.put("message", "success");
             result.put("data", stats);

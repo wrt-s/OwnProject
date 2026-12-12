@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#FCE8EE">
+<title>今日运势 · 布布大厨</title>
+<link rel="stylesheet" href="/css/love.css?v=bubu-ui3">
+<style>
+/* Rose / peach atmosphere — not purple */
+.fortune-page{
+  --ft-rose:#E85A7A;
+  --ft-deep:#C43D5C;
+  --ft-peach:#FFB4A2;
+  --ft-cream:#FFF6F0;
+  --ft-gold:#E8B86D;
+  --ft-ink:#2C292A;
+  position:relative;
+  min-height:calc(100dvh - 56px);
+  overflow:hidden;
+}
+.fortune-sky{
+  position:absolute; inset:0; pointer-events:none; z-index:0;
+  background:
+    radial-gradient(120% 80% at 50% -10%, #FFE0E8 0%, transparent 55%),
+    radial-gradient(90% 70% at 100% 30%, rgba(255,180,162,.45) 0%, transparent 50%),
+    radial-gradient(80% 60% at 0% 70%, rgba(232,184,109,.28) 0%, transparent 45%),
+    linear-gradient(180deg, #FCE8EE 0%, #F7F4F5 42%, #FFF6F0 100%);
+}
+.fortune-sky::before{
+  content:""; position:absolute; inset:-20%;
+  background:
+    radial-gradient(circle at 20% 30%, rgba(255,255,255,.55) 0%, transparent 28%),
+    radial-gradient(circle at 78% 18%, rgba(255,180,162,.35) 0%, transparent 22%),
+    radial-gradient(circle at 60% 75%, rgba(232,90,122,.12) 0%, transparent 30%);
+  animation:ftDrift 14s ease-in-out infinite alternate;
+}
+.fortune-sky::after{
+  content:""; position:absolute; inset:0;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 22%, rgba(232,90,122,.35), transparent),
+    radial-gradient(1.5px 1.5px at 88% 18%, rgba(232,184,109,.5), transparent),
+    radial-gradient(1.2px 1.2px at 30% 68%, rgba(255,180,162,.55), transparent),
+    radial-gradient(1.2px 1.2px at 72% 58%, rgba(232,90,122,.3), transparent),
+    radial-gradient(1px 1px at 48% 40%, rgba(255,255,255,.7), transparent),
+    radial-gradient(1px 1px at 18% 82%, rgba(232,184,109,.4), transparent);
+  animation:ftTwinkle 3.6s ease-in-out infinite;
+}
+@keyframes ftDrift{
+  from{ transform:translate3d(-2%,1%,0) scale(1); }
+  to{ transform:translate3d(3%,-2%,0) scale(1.04); }
+}
+@keyframes ftTwinkle{
+  0%,100%{ opacity:.55; }
+  50%{ opacity:1; }
+}
+
+.fortune-body{ position:relative; z-index:1; padding-bottom:28px; }
+
+.ft-stage{
+  perspective:900px;
+  margin:8px auto 16px;
+  width:min(100%, 320px);
+  height:280px;
+  display:flex; align-items:center; justify-content:center;
+}
+.ft-card{
+  position:relative;
+  width:210px; height:270px;
+  transform-style:preserve-3d;
+  transition:transform 1.05s cubic-bezier(.2,.85,.25,1);
+}
+.ft-card.is-flip{ transform:rotateY(180deg); }
+.ft-face{
+  position:absolute; inset:0;
+  border-radius:22px;
+  backface-visibility:hidden;
+  -webkit-backface-visibility:hidden;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  box-shadow:
+    0 18px 40px rgba(196,61,92,.18),
+    0 2px 0 rgba(255,255,255,.65) inset;
+  overflow:hidden;
+}
+.ft-back{
+  background:
+    linear-gradient(145deg, #FFF8F5 0%, #FFE4EC 45%, #FFD0C4 100%);
+  border:1px solid rgba(232,90,122,.25);
+}
+.ft-back::before{
+  content:""; position:absolute; inset:-40%;
+  background:conic-gradient(from 120deg, transparent, rgba(232,184,109,.35), transparent 40%, rgba(232,90,122,.2), transparent 70%);
+  animation:ftSpin 8s linear infinite;
+}
+.ft-seal{
+  position:relative; z-index:1;
+  width:88px; height:88px; border-radius:50%;
+  display:flex; align-items:center; justify-content:center;
+  font-size:36px;
+  background:radial-gradient(circle at 35% 30%, #fff 0%, #FFE8EE 55%, #F8B4C4 100%);
+  box-shadow:0 8px 24px rgba(232,90,122,.28);
+  animation:ftPulse 2.4s ease-in-out infinite;
+}
+.ft-back .hint{
+  position:relative; z-index:1;
+  margin-top:18px; font-size:13px; color:var(--muted); font-weight:600; letter-spacing:.04em;
+}
+.ft-front{
+  transform:rotateY(180deg);
+  background:
+    linear-gradient(165deg, #FFFFFF 0%, #FFF6F8 55%, #FFEDE4 100%);
+  border:1px solid rgba(232,90,122,.22);
+  padding:18px 16px;
+  text-align:center;
+}
+.ft-front.is-DAJI{ box-shadow:0 18px 44px rgba(232,184,109,.35), 0 0 0 1px rgba(232,184,109,.35); }
+.ft-front.is-XIAOJI{ box-shadow:0 18px 40px rgba(232,90,122,.22); }
+.ft-front.is-PING{ box-shadow:0 14px 32px rgba(44,41,42,.08); }
+.ft-front.is-XIAOXIN{ box-shadow:0 14px 32px rgba(217,119,6,.16); }
+
+.ft-grade{
+  font-size:28px; font-weight:900; letter-spacing:.04em;
+  color:var(--ft-deep);
+  transform:scale(.86); opacity:0;
+}
+.ft-card.is-flip .ft-grade{ animation:ftGradeIn .55s .55s cubic-bezier(.2,1.3,.3,1) forwards; }
+.ft-grade.DAJI{ color:#B7791F; text-shadow:0 0 18px rgba(232,184,109,.55); }
+.ft-grade.XIAOJI{ color:var(--ft-rose); }
+.ft-grade.PING{ color:#5C5658; }
+.ft-grade.XIAOXIN{ color:#C05621; }
+.ft-sub{
+  margin-top:8px; font-size:12px; color:var(--muted); font-weight:600;
+  opacity:0;
+}
+.ft-card.is-flip .ft-sub{ animation:ftFadeUp .4s .75s ease forwards; }
+
+@keyframes ftSpin{ to{ transform:rotate(360deg); } }
+@keyframes ftPulse{
+  0%,100%{ transform:scale(1); }
+  50%{ transform:scale(1.06); }
+}
+@keyframes ftGradeIn{
+  from{ transform:scale(.7); opacity:0; }
+  to{ transform:scale(1); opacity:1; }
+}
+@keyframes ftFadeUp{
+  from{ opacity:0; transform:translateY(8px); }
+  to{ opacity:1; transform:translateY(0); }
+}
+
+.ft-drawing .ft-card:not(.is-flip){
+  animation:ftShake 0.55s ease-in-out;
+}
+.ft-drawing .fortune-sky::before{
+  animation:ftDrift 1.2s ease-in-out infinite alternate, ftBurst .9s ease-out;
+}
+@keyframes ftShake{
+  0%,100%{ transform:rotateY(0) translateX(0); }
+  20%{ transform:rotateY(-8deg) translateX(-4px); }
+  40%{ transform:rotateY(10deg) translateX(5px); }
+  60%{ transform:rotateY(-6deg) translateX(-3px); }
+  80%{ transform:rotateY(4deg) translateX(2px); }
+}
+@keyframes ftBurst{
+  from{ filter:brightness(1); }
+  40%{ filter:brightness(1.18); }
+  to{ filter:brightness(1); }
+}
+
+.ft-burst{
+  position:absolute; inset:0; pointer-events:none; opacity:0;
+}
+.ft-drawing .ft-burst{ animation:ftSpark 1s ease-out forwards; }
+.ft-burst i{
+  position:absolute; width:6px; height:6px; border-radius:50%;
+  background:var(--ft-rose);
+  top:50%; left:50%;
+}
+.ft-burst i:nth-child(1){ background:var(--ft-gold); --dx:-70px; --dy:-90px; }
+.ft-burst i:nth-child(2){ --dx:80px; --dy:-70px; }
+.ft-burst i:nth-child(3){ background:var(--ft-peach); --dx:-90px; --dy:40px; }
+.ft-burst i:nth-child(4){ background:var(--ft-gold); --dx:70px; --dy:60px; }
+.ft-burst i:nth-child(5){ --dx:0; --dy:-110px; }
+.ft-burst i:nth-child(6){ background:var(--ft-peach); --dx:100px; --dy:10px; }
+@keyframes ftSpark{
+  0%{ opacity:0; }
+  20%{ opacity:1; }
+  100%{ opacity:0; }
+}
+.ft-drawing .ft-burst i{
+  animation:ftFly 900ms ease-out forwards;
+}
+@keyframes ftFly{
+  to{ transform:translate(var(--dx), var(--dy)) scale(.2); opacity:0; }
+}
+
+.ft-copy{
+  margin:0 0 14px;
+  padding:14px 16px;
+  border-radius:16px;
+  background:rgba(255,255,255,.78);
+  border:1px solid var(--rose-line);
+  line-height:1.65;
+  font-size:15px;
+  color:var(--text);
+  backdrop-filter:blur(6px);
+}
+.ft-dish{
+  position:relative;
+  display:flex; gap:12px; align-items:center;
+  padding:12px;
+  border-radius:16px;
+  background:#fff;
+  border:1px solid var(--rose-line);
+  box-shadow:var(--shadow);
+  text-align:left;
+}
+.ft-dish .badge{
+  position:absolute; top:8px; right:8px;
+  font-size:10px; font-weight:800; letter-spacing:.04em;
+  color:#fff; background:linear-gradient(120deg, var(--ft-rose), #F08A6B);
+  padding:3px 8px; border-radius:999px;
+}
+.ft-dish .thumb{
+  width:64px; height:64px; border-radius:14px; object-fit:cover;
+  background:var(--rose-soft); flex:none;
+  display:flex; align-items:center; justify-content:center; font-size:28px;
+}
+.ft-dish .thumb img{ width:100%; height:100%; object-fit:cover; border-radius:14px; display:block; }
+.ft-dish .name{ font-size:16px; font-weight:800; padding-right:64px; }
+.ft-dish .meta{ font-size:12px; color:var(--muted); margin-top:4px; }
+.ft-dish .price{ margin-top:6px; color:var(--ft-rose); font-weight:800; font-variant-numeric:tabular-nums; }
+.ft-actions{ display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+.ft-actions .lp-btn{ flex:1; min-width:120px; }
+.ft-status{ text-align:center; color:var(--muted); font-size:13px; margin:4px 0 10px; }
+
+@media (prefers-reduced-motion: reduce){
+  .fortune-sky::before, .fortune-sky::after, .ft-seal, .ft-back::before{ animation:none !important; }
+  .ft-card{ transition:none; }
+  .ft-card.is-flip .ft-grade, .ft-card.is-flip .ft-sub{ animation:none; opacity:1; transform:none; }
+  .ft-drawing .ft-card:not(.is-flip), .ft-drawing .ft-burst, .ft-drawing .ft-burst i{ animation:none !important; }
+}
+</style>
+</head>
+<body>
+<div class="app subpage fortune-page">
+  <div class="fortune-sky" aria-hidden="true"></div>
+  <header class="sub-header">
+    <button type="button" class="back-btn" onclick="LovePage.back('/?tab=play')" aria-label="返回">‹</button>
+    <div class="sub-title">今日运势</div>
+  </header>
+  <main class="sub-body fortune-body">
+    <div class="lp-hero" style="background:transparent;box-shadow:none;border:0">
+      <div class="emoji">✨</div>
+      <div class="desc" id="ftHeroDesc">布布闭上眼摇一摇～揭开你的今日小幸运</div>
+    </div>
+
+    <div class="ft-stage" id="ftStage">
+      <div class="ft-burst" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
+      <div class="ft-card" id="ftCard">
+        <div class="ft-face ft-back">
+          <div class="ft-seal">🔮</div>
+          <div class="hint">今日运势</div>
+        </div>
+        <div class="ft-face ft-front" id="ftFront">
+          <div class="ft-grade" id="ftGrade">—</div>
+          <div class="ft-sub" id="ftSub">个人日签</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ft-status" id="ftStatus">加载中…</div>
+    <button class="lp-btn block" id="ftRevealBtn" type="button" onclick="revealFortune()">揭晓今日运势</button>
+
+    <div id="ftResult" hidden>
+      <div class="ft-copy" id="ftCopy"></div>
+      <div id="ftDishWrap" hidden></div>
+      <div class="ft-actions" id="ftActions"></div>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/js/love-page.js?v=bubu-ui6"></script>
+<script>
+let fortuneData = null;
+let revealing = false;
+const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+(async function () {
+  const u = await LovePage.ready({ chefOnly: false });
+  if (!u) return;
+  await loadToday();
+})();
+
+async function loadToday() {
+  try {
+    const r = await LovePage.api('/api/fortune/today');
+    if (!r || r.code !== 200) {
+      document.getElementById('ftStatus').textContent = (r && r.message) || '加载失败';
+      return;
+    }
+    applyState(r.data || {}, false);
+  } catch (e) {
+    document.getElementById('ftStatus').textContent = '网络错误';
+  }
+}
+
+function applyState(d, playAnim) {
+  fortuneData = d;
+  const revealed = !!d.revealed;
+  const btn = document.getElementById('ftRevealBtn');
+  const status = document.getElementById('ftStatus');
+  const card = document.getElementById('ftCard');
+  const front = document.getElementById('ftFront');
+  const result = document.getElementById('ftResult');
+  const paidCost = d.paidCost != null ? Number(d.paidCost) : 8;
+  const balance = d.coinBalance != null ? Number(d.coinBalance) : 0;
+  const canPay = !!d.canPay || balance >= paidCost;
+
+  if (!revealed) {
+    card.classList.remove('is-flip');
+    front.className = 'ft-face ft-front';
+    document.getElementById('ftGrade').textContent = '—';
+    document.getElementById('ftSub').textContent = '个人日签';
+    document.getElementById('ftHeroDesc').textContent = '布布闭上眼摇一摇～揭开你的今日小幸运';
+    status.textContent = d.message || '今天还没揭晓哦';
+    btn.disabled = false;
+    btn.textContent = '揭晓今日运势';
+    result.hidden = true;
+    return;
+  }
+
+  const level = d.level || 'PING';
+  document.getElementById('ftGrade').textContent = d.levelLabel || d.title || level;
+  document.getElementById('ftGrade').className = 'ft-grade ' + level;
+  front.className = 'ft-face ft-front is-' + level;
+  document.getElementById('ftSub').textContent = d.paid
+    ? ('再摇 · 花了 ' + (d.cost != null ? d.cost : paidCost) + ' 爱心币')
+    : ('个人日签 · 再摇 ' + paidCost + ' 币');
+  document.getElementById('ftHeroDesc').textContent = '今日运势已揭晓';
+  status.textContent = d.message || '今天看过啦，明天再来';
+  if (canPay) {
+    btn.disabled = false;
+    btn.textContent = '花 ' + paidCost + ' 爱心币再摇一次';
+  } else {
+    btn.disabled = true;
+    btn.textContent = '爱心币不足（再摇需 ' + paidCost + '）';
+  }
+
+  document.getElementById('ftCopy').textContent = d.copyText || '';
+  renderDish(d.dish);
+  result.hidden = false;
+
+  if (playAnim && !reduceMotion) {
+    // 再摇时先翻回背面再揭晓，更有「重摇」感
+    if (card.classList.contains('is-flip')) {
+      card.classList.remove('is-flip');
+      setTimeout(function () { runRevealAnim(function () { card.classList.add('is-flip'); }); }, reduceMotion ? 0 : 280);
+    } else {
+      runRevealAnim(function () { card.classList.add('is-flip'); });
+    }
+  } else {
+    card.classList.add('is-flip');
+  }
+}
+
+function runRevealAnim(done) {
+  const stage = document.getElementById('ftStage');
+  stage.classList.add('ft-drawing');
+  setTimeout(function () {
+    done();
+    setTimeout(function () { stage.classList.remove('ft-drawing'); }, 700);
+  }, 520);
+}
+
+async function revealFortune() {
+  if (revealing) return;
+  const d0 = fortuneData || {};
+  const already = !!d0.revealed;
+  const paidCost = d0.paidCost != null ? Number(d0.paidCost) : 8;
+  const balance = d0.coinBalance != null ? Number(d0.coinBalance) : 0;
+  if (already) {
+    if (balance < paidCost) {
+      LovePage.toast('爱心币不够啦，再摇需要 ' + paidCost + ' 币');
+      return;
+    }
+    if (!window.confirm('今天免费运势已经看过啦。\n花 ' + paidCost + ' 爱心币再摇一次？（当前余额 '
+        + balance + '）\n只有揭晓成功才会扣币。')) {
+      return;
+    }
+  }
+  revealing = true;
+  const btn = document.getElementById('ftRevealBtn');
+  btn.disabled = true;
+  btn.textContent = already ? '布布再摇中…' : '布布摇签中…';
+  try {
+    if (!reduceMotion) {
+      document.getElementById('ftStage').classList.add('ft-drawing');
+      await wait(480);
+    }
+    const r = await LovePage.api('/api/fortune/reveal', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pay: already })
+    });
+    if (!r || r.code !== 200) {
+      LovePage.toast((r && r.message) || '揭晓失败');
+      document.getElementById('ftStage').classList.remove('ft-drawing');
+      applyState(fortuneData || d0, false);
+      return;
+    }
+    applyState(r.data || {}, true);
+    LovePage.toast(r.message || '运势揭晓啦～');
+  } catch (e) {
+    LovePage.toast('网络错误');
+    document.getElementById('ftStage').classList.remove('ft-drawing');
+    applyState(fortuneData || d0, false);
+  } finally {
+    revealing = false;
+  }
+}
+
+function renderDish(dish) {
+  const wrap = document.getElementById('ftDishWrap');
+  const actions = document.getElementById('ftActions');
+  actions.innerHTML = '';
+  if (!dish || !dish.id) {
+    wrap.hidden = true;
+    wrap.innerHTML = '';
+    const go = document.createElement('a');
+    go.className = 'lp-btn block ghost';
+    go.href = '/?tab=order';
+    go.textContent = '去点单看看';
+    actions.appendChild(go);
+    return;
+  }
+  wrap.hidden = false;
+  const price = (dish.price != null ? dish.price : 0) + ' ' + (dish.priceType || '爱心币');
+  const thumb = dish.imageUrl
+    ? '<div class="thumb"><img src="' + escapeAttr(dish.imageUrl) + '" alt=""></div>'
+    : '<div class="thumb">🍜</div>';
+  wrap.innerHTML =
+    '<div class="ft-dish">' +
+      '<span class="badge">' + escapeHtml(dish.badge || '运势推荐') + '</span>' +
+      thumb +
+      '<div>' +
+        '<div class="name">' + escapeHtml(dish.name || '') + '</div>' +
+        '<div class="meta">' + escapeHtml(dish.description || '布布今日推荐') + '</div>' +
+        '<div class="price">' + escapeHtml(price) + (dish.soldOut ? ' · 暂售罄' : '') + '</div>' +
+      '</div>' +
+    '</div>';
+
+  if (!dish.soldOut && !LovePage.isChef()) {
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'lp-btn';
+    add.textContent = '加入购物车';
+    add.onclick = function () { addDishToCart(dish); };
+    actions.appendChild(add);
+  }
+  const go = document.createElement('a');
+  go.className = 'lp-btn' + (actions.childNodes.length ? ' ghost' : ' block');
+  go.href = '/?tab=order';
+  go.textContent = '去点单看看';
+  actions.appendChild(go);
+}
+
+function addDishToCart(dish) {
+  let cart = [];
+  try { cart = JSON.parse(localStorage.getItem('love_cart') || '[]'); } catch (e) {}
+  if (!Array.isArray(cart)) cart = [];
+  const exist = cart.find(function (c) { return Number(c.dishId) === Number(dish.id) && !c.blindBoxRecordId; });
+  if (exist) {
+    exist.quantity = (exist.quantity || 1) + 1;
+  } else {
+    cart.push({
+      dishId: dish.id,
+      dishName: dish.name,
+      name: dish.name,
+      price: dish.price || 0,
+      priceType: dish.priceType || '爱心币',
+      quantity: 1,
+      remark: '运势推荐'
+    });
+  }
+  localStorage.setItem('love_cart', JSON.stringify(cart));
+  try { localStorage.setItem('love_cart_updated_at', String(Date.now())); } catch (e) {}
+  try {
+    fetch('/api/cart/sync', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: cart })
+    }).catch(function () {});
+  } catch (e2) {}
+  LovePage.toast('已加入购物车');
+}
+
+function escapeHtml(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function escapeAttr(s) { return escapeHtml(s).replace(/'/g, '&#39;'); }
+function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+</script>
+</body>
+</html>

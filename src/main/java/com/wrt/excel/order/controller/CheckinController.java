@@ -19,6 +19,9 @@ public class CheckinController {
     
     @Autowired
     private CheckinService checkinService;
+
+    @Autowired
+    private AuthService authService;
     
     @PostMapping("/do")
     public Map<String, Object> doCheckin(@RequestParam(required = false) Long userId, HttpSession session) {
@@ -29,7 +32,7 @@ public class CheckinController {
     
     @GetMapping("/status/{userId}")
     public Map<String, Object> getCheckinStatus(@PathVariable Long userId, HttpSession session) {
-        Long uid = AuthService.resolveTargetUserId(session, userId);
+        Long uid = authService.resolveTargetUserId(session, userId);
         boolean isCheckedIn = checkinService.isCheckedInToday(uid);
         Map<String, Object> result = new java.util.HashMap<>();
         Map<String, Object> data = new java.util.HashMap<>();
@@ -59,7 +62,7 @@ public class CheckinController {
     
     @GetMapping("/stats/{userId}")
     public Map<String, Object> getCheckinStats(@PathVariable Long userId, HttpSession session) {
-        Long uid = AuthService.resolveTargetUserId(session, userId);
+        Long uid = authService.resolveTargetUserId(session, userId);
         Map<String, Object> stats = checkinService.getCheckinStats(uid);
         Map<String, Object> result = new java.util.HashMap<>();
         result.put("code", 200);
@@ -68,8 +71,8 @@ public class CheckinController {
     }
     
     @GetMapping("/stats/global")
-    public Map<String, Object> getGlobalCheckinStats() {
-        Map<String, Object> stats = checkinService.getGlobalCheckinStats();
+    public Map<String, Object> getGlobalCheckinStats(HttpSession session) {
+        Map<String, Object> stats = checkinService.getFamilyCheckinStats(authService.familyUserIds(session));
         Map<String, Object> result = new java.util.HashMap<>();
         result.put("code", 200);
         result.put("message", "success");
@@ -79,7 +82,7 @@ public class CheckinController {
     
     @GetMapping("/history/{userId}")
     public Map<String, Object> getCheckinHistory(@PathVariable Long userId, HttpSession session) {
-        Long uid = AuthService.resolveTargetUserId(session, userId);
+        Long uid = authService.resolveTargetUserId(session, userId);
         var history = checkinService.getCheckinHistory(uid);
         Map<String, Object> result = new java.util.HashMap<>();
         result.put("code", 200);

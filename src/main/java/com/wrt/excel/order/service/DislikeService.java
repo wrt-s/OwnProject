@@ -69,16 +69,28 @@ public class DislikeService {
     }
     
     /**
-     * 获取用户不喜欢的菜品ID列表
+     * 获取用户不喜欢的菜品ID列表。
+     * 查询失败时返回空列表，避免拖垮运势/解梦等弱依赖推荐路径。
      */
     public List<Long> getUserDislikeDishIds(Long userId) {
-        LambdaQueryWrapper<DishDislike> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(DishDislike::getUserId, userId);
-        
-        List<DishDislike> dislikes = dishDislikeMapper.selectList(wrapper);
-        return dislikes.stream()
-                .map(DishDislike::getDishId)
-                .collect(Collectors.toList());
+        if (userId == null) {
+            return List.of();
+        }
+        try {
+            LambdaQueryWrapper<DishDislike> wrapper = new LambdaQueryWrapper<>();
+            wrapper.eq(DishDislike::getUserId, userId);
+            List<DishDislike> dislikes = dishDislikeMapper.selectList(wrapper);
+            if (dislikes == null || dislikes.isEmpty()) {
+                return List.of();
+            }
+            return dislikes.stream()
+                    .map(DishDislike::getDishId)
+                    .filter(id -> id != null)
+                    .collect(Collectors.toList());
+        } catch (Exception e) {
+            log.warn("读取不喜欢列表失败 userId={}: {}", userId, e.getMessage());
+            return List.of();
+        }
     }
     
     /**

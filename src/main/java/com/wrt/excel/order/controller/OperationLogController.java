@@ -3,7 +3,9 @@ package com.wrt.excel.order.controller;
 import com.wrt.excel.order.dto.OperationLogStatsDTO;
 import com.wrt.excel.order.dto.UserOperationStatsDTO;
 import com.wrt.excel.order.entity.OperationLog;
+import com.wrt.excel.order.service.AuthService;
 import com.wrt.excel.order.service.OperationLogService;
+import jakarta.servlet.http.HttpSession;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -23,6 +25,9 @@ public class OperationLogController {
     @Autowired
     private OperationLogService operationLogService;
 
+    @Autowired
+    private AuthService authService;
+
     /**
      * 查询操作日志列表
      */
@@ -34,12 +39,14 @@ public class OperationLogController {
             @RequestParam(required = false) String operationType,
             @RequestParam(required = false) Long userId,
             @RequestParam(required = false) String startTime,
-            @RequestParam(required = false) String endTime) {
-        
+            @RequestParam(required = false) String endTime,
+            HttpSession session) {
+
         Map<String, Object> result = new HashMap<>();
         try {
-            List<OperationLog> logs = operationLogService.getLogList(pageNum, pageSize, module, operationType, userId, startTime, endTime);
-            Long total = operationLogService.countLogs(module, operationType, userId, startTime, endTime);
+            List<Long> scope = authService.familyUserIds(session);
+            List<OperationLog> logs = operationLogService.getLogList(pageNum, pageSize, module, operationType, userId, startTime, endTime, scope);
+            Long total = operationLogService.countLogs(module, operationType, userId, startTime, endTime, scope);
             
             result.put("code", 200);
             result.put("message", "查询成功");
@@ -59,10 +66,10 @@ public class OperationLogController {
      * 根据ID查询操作日志详情
      */
     @GetMapping("/{id}")
-    public Map<String, Object> getLogById(@PathVariable Long id) {
+    public Map<String, Object> getLogById(@PathVariable Long id, HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
-            OperationLog log = operationLogService.getLogById(id);
+            OperationLog log = operationLogService.getLogById(id, authService.familyUserIds(session));
             result.put("code", 200);
             result.put("message", "查询成功");
             result.put("data", log);
@@ -78,10 +85,10 @@ public class OperationLogController {
      * 删除操作日志
      */
     @DeleteMapping("/{id}")
-    public Map<String, Object> deleteLog(@PathVariable Long id) {
+    public Map<String, Object> deleteLog(@PathVariable Long id, HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
-            operationLogService.deleteLog(id);
+            operationLogService.deleteLog(id, authService.familyUserIds(session));
             result.put("code", 200);
             result.put("message", "删除成功");
         } catch (Exception e) {
@@ -96,10 +103,10 @@ public class OperationLogController {
      * 清空所有操作日志
      */
     @DeleteMapping("/clear")
-    public Map<String, Object> clearLogs() {
+    public Map<String, Object> clearLogs(HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         try {
-            operationLogService.clearLogs();
+            operationLogService.clearLogs(authService.familyUserIds(session));
             result.put("code", 200);
             result.put("message", "清空成功");
         } catch (Exception e) {
@@ -119,11 +126,12 @@ public class OperationLogController {
             @RequestParam(required = false) String operationType,
             @RequestParam(required = false) Long userId,
             @RequestParam(required = false) String startTime,
-            @RequestParam(required = false) String endTime) {
-        
+            @RequestParam(required = false) String endTime,
+            HttpSession session) {
+
         Map<String, Object> result = new HashMap<>();
         try {
-            Long count = operationLogService.countLogs(module, operationType, userId, startTime, endTime);
+            Long count = operationLogService.countLogs(module, operationType, userId, startTime, endTime, authService.familyUserIds(session));
             result.put("code", 200);
             result.put("message", "统计成功");
             result.put("data", count);
@@ -141,11 +149,12 @@ public class OperationLogController {
     @GetMapping("/stats/type")
     public Map<String, Object> getOperationTypeStats(
             @RequestParam(required = false) String startTime,
-            @RequestParam(required = false) String endTime) {
-        
+            @RequestParam(required = false) String endTime,
+            HttpSession session) {
+
         Map<String, Object> result = new HashMap<>();
         try {
-            Map<String, Object> stats = operationLogService.getOperationTypeStats(startTime, endTime);
+            Map<String, Object> stats = operationLogService.getOperationTypeStats(startTime, endTime, authService.familyUserIds(session));
             result.put("code", 200);
             result.put("message", "查询成功");
             result.put("data", stats);
@@ -161,11 +170,11 @@ public class OperationLogController {
      * 获取操作趋势统计
      */
     @GetMapping("/stats/trend")
-    public Map<String, Object> getOperationTrendStats() {
-        
+    public Map<String, Object> getOperationTrendStats(HttpSession session) {
+
         Map<String, Object> result = new HashMap<>();
         try {
-            Map<String, Object> stats = operationLogService.getOperationTrendStats();
+            Map<String, Object> stats = operationLogService.getOperationTrendStats(authService.familyUserIds(session));
             result.put("code", 200);
             result.put("message", "查询成功");
             result.put("data", stats);
@@ -183,11 +192,12 @@ public class OperationLogController {
     @GetMapping("/stats/module")
     public Map<String, Object> getModuleDistributionStats(
             @RequestParam(required = false) String startTime,
-            @RequestParam(required = false) String endTime) {
-        
+            @RequestParam(required = false) String endTime,
+            HttpSession session) {
+
         Map<String, Object> result = new HashMap<>();
         try {
-            Map<String, Object> stats = operationLogService.getModuleDistributionStats(startTime, endTime);
+            Map<String, Object> stats = operationLogService.getModuleDistributionStats(startTime, endTime, authService.familyUserIds(session));
             result.put("code", 200);
             result.put("message", "查询成功");
             result.put("data", stats);
@@ -205,11 +215,12 @@ public class OperationLogController {
     @GetMapping("/stats/success-rate")
     public Map<String, Object> getSuccessRateStats(
             @RequestParam(required = false) String startTime,
-            @RequestParam(required = false) String endTime) {
-        
+            @RequestParam(required = false) String endTime,
+            HttpSession session) {
+
         Map<String, Object> result = new HashMap<>();
         try {
-            Map<String, Object> stats = operationLogService.getSuccessRateStats(startTime, endTime);
+            Map<String, Object> stats = operationLogService.getSuccessRateStats(startTime, endTime, authService.familyUserIds(session));
             result.put("code", 200);
             result.put("message", "查询成功");
             result.put("data", stats);
@@ -227,11 +238,12 @@ public class OperationLogController {
     @GetMapping("/stats/comprehensive")
     public Map<String, Object> getComprehensiveStats(
             @RequestParam(required = false) String startTime,
-            @RequestParam(required = false) String endTime) {
-        
+            @RequestParam(required = false) String endTime,
+            HttpSession session) {
+
         Map<String, Object> result = new HashMap<>();
         try {
-            OperationLogStatsDTO stats = operationLogService.getComprehensiveStats(startTime, endTime);
+            OperationLogStatsDTO stats = operationLogService.getComprehensiveStats(startTime, endTime, authService.familyUserIds(session));
             result.put("code", 200);
             result.put("message", "查询成功");
             result.put("data", stats);
@@ -250,11 +262,12 @@ public class OperationLogController {
     public Map<String, Object> getTopUserStats(
             @RequestParam(defaultValue = "10") int topN,
             @RequestParam(required = false) String startTime,
-            @RequestParam(required = false) String endTime) {
-        
+            @RequestParam(required = false) String endTime,
+            HttpSession session) {
+
         Map<String, Object> result = new HashMap<>();
         try {
-            List<UserOperationStatsDTO> stats = operationLogService.getTopUserStats(topN, startTime, endTime);
+            List<UserOperationStatsDTO> stats = operationLogService.getTopUserStats(topN, startTime, endTime, authService.familyUserIds(session));
             result.put("code", 200);
             result.put("message", "查询成功");
             result.put("data", stats);
@@ -272,11 +285,12 @@ public class OperationLogController {
     @GetMapping("/stats/high-frequency")
     public Map<String, Object> getHighFrequencyOperations(
             @RequestParam(required = false) String startTime,
-            @RequestParam(required = false) String endTime) {
-        
+            @RequestParam(required = false) String endTime,
+            HttpSession session) {
+
         Map<String, Object> result = new HashMap<>();
         try {
-            Map<String, Object> stats = operationLogService.getHighFrequencyOperations(startTime, endTime);
+            Map<String, Object> stats = operationLogService.getHighFrequencyOperations(startTime, endTime, authService.familyUserIds(session));
             result.put("code", 200);
             result.put("message", "查询成功");
             result.put("data", stats);
@@ -294,11 +308,12 @@ public class OperationLogController {
     @GetMapping("/stats/abnormal")
     public Map<String, Object> getAbnormalOperations(
             @RequestParam(required = false) String startTime,
-            @RequestParam(required = false) String endTime) {
-        
+            @RequestParam(required = false) String endTime,
+            HttpSession session) {
+
         Map<String, Object> result = new HashMap<>();
         try {
-            Map<String, Object> stats = operationLogService.getAbnormalOperations(startTime, endTime);
+            Map<String, Object> stats = operationLogService.getAbnormalOperations(startTime, endTime, authService.familyUserIds(session));
             result.put("code", 200);
             result.put("message", "查询成功");
             result.put("data", stats);

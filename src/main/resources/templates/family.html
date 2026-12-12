@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#FCE8EE">
+<title>家庭管理 · 布布大厨</title>
+<link rel="stylesheet" href="/css/love.css?v=bubu-ui2">
+<style>
+.fam-hero {
+  text-align: center; padding: 18px 0 6px;
+}
+.fam-hero .ico { font-size: 44px; }
+.fam-hero .name { font-size: 20px; font-weight: 750; color: var(--text, #2C292A); margin-top: 6px; }
+.fam-hero .sub { font-size: 12px; color: var(--muted, #9A9295); margin-top: 6px; }
+.invite-box {
+  margin-top: 10px; padding: 14px; border-radius: 14px;
+  background: linear-gradient(135deg, #FCE8EE, #F7F4F5);
+  border: 1px dashed #F8B4C4; text-align: center;
+}
+.invite-box .lab { font-size: 12px; color: var(--muted, #9A9295); }
+.invite-box .code {
+  font-size: 26px; font-weight: 800; letter-spacing: 3px;
+  color: #E85A7A; margin: 6px 0; user-select: all;
+}
+.invite-actions { display: flex; gap: 8px; margin-top: 6px; }
+.invite-actions button { flex: 1; }
+.member {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 4px; border-bottom: 1px solid var(--rose-line, #F3D5DC);
+}
+.member:last-child { border-bottom: none; }
+.member .ava {
+  width: 42px; height: 42px; border-radius: 14px; background: #FCE8EE;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22px; overflow: hidden; flex: none;
+}
+.member .ava img { width: 100%; height: 100%; object-fit: cover; }
+.member .info { flex: 1; min-width: 0; }
+.member .info .n { font-size: 15px; font-weight: 700; color: var(--text, #2C292A); }
+.member .info .r { font-size: 12px; color: var(--muted, #9A9295); margin-top: 2px; }
+.member .me-tag { font-size: 11px; color: #E85A7A; font-weight: 700; }
+.fam-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.fam-actions .lp-btn { margin: 0; }
+.modal-mask {
+  position: fixed; inset: 0; background: rgba(44,41,42,0.4); z-index: 50;
+  display: none; align-items: center; justify-content: center; padding: 24px;
+}
+.modal-mask.show { display: flex; }
+.modal {
+  background: #fff; border-radius: 20px; padding: 22px 18px;
+  width: 100%; max-width: 360px; border: 1px solid #F3D5DC;
+}
+.modal h3 { margin: 0 0 14px; font-size: 17px; }
+.modal .lp-field input { box-sizing: border-box; }
+.modal-btns { display: flex; gap: 8px; margin-top: 8px; }
+.modal-btns .lp-btn { flex: 1; margin: 0; }
+.danger-link { color: #C0504D; }
+</style>
+</head>
+<body>
+<div class="app subpage">
+  <header class="sub-header">
+    <button type="button" class="back-btn" onclick="LovePage.back('/')" aria-label="返回">‹</button>
+    <div class="sub-title">家庭管理</div>
+  </header>
+  <main class="sub-body">
+    <div class="lp-card" id="famHeroCard">
+      <div class="fam-hero">
+        <div class="ico">🏠</div>
+        <div class="name" id="famName">—</div>
+        <div class="sub" id="famSub">你们共同的小家</div>
+      </div>
+      <div class="invite-box">
+        <div class="lab">邀请码 · 发给对方即可加入</div>
+        <div class="code" id="inviteCode">————————</div>
+        <div class="invite-actions">
+          <button type="button" class="lp-btn" onclick="copyInvite()">📋 复制邀请码</button>
+          <button type="button" class="lp-btn" id="refreshBtn" onclick="refreshInvite()">🔄 刷新</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="lp-card">
+      <h3>家庭成员 <span id="memberCount" style="font-size:12px;color:var(--muted,#9A9295);font-weight:400"></span></h3>
+      <div id="memberList"></div>
+    </div>
+
+    <div class="lp-card">
+      <h3>操作</h3>
+      <div class="fam-actions">
+        <button type="button" class="lp-btn" onclick="openModal('join')">🔑 加入其他家庭</button>
+        <button type="button" class="lp-btn" onclick="openModal('create')">🏠 创建新家庭</button>
+      </div>
+      <div class="fam-actions" style="margin-top:8px">
+        <button type="button" class="lp-btn" onclick="openModal('rename')">✏️ 修改家庭名</button>
+        <button type="button" class="lp-btn" onclick="openModal('leave')">🚪 退出家庭</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- 操作弹窗 -->
+<div class="modal-mask" id="modalMask">
+  <div class="modal">
+    <h3 id="modalTitle">操作</h3>
+    <div id="modalBody"></div>
+    <div class="modal-btns">
+      <button type="button" class="lp-btn" style="background:#F7F4F5;color:#6B6466" onclick="closeModal()">取消</button>
+      <button type="button" class="lp-btn" id="modalOk" onclick="confirmModal()">确定</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="/js/love-page.js?v=bubu-ui6"></script>
+<script>
+let famData = null;
+let currentModal = null;
+let me = null;
+
+function paintMembers(list) {
+  const box = document.getElementById('memberList');
+  box.innerHTML = '';
+  (list || []).forEach(m => {
+    const row = document.createElement('div');
+    row.className = 'member';
+    const ava = document.createElement('div');
+    ava.className = 'ava';
+    if (m.avatarUrl) {
+      const img = document.createElement('img');
+      img.src = m.avatarUrl; img.alt = '';
+      ava.appendChild(img);
+    } else {
+      ava.textContent = m.role === 'CHEF' ? '👨‍🍳' : '🍜';
+    }
+    const info = document.createElement('div');
+    info.className = 'info';
+    const n = document.createElement('div');
+    n.className = 'n';
+    n.textContent = m.nickname || '成员';
+    const r = document.createElement('div');
+    r.className = 'r';
+    r.textContent = '🍽️ ' + (m.roleLabel || (m.role === 'CHEF' ? '做餐方' : '点单方'));
+    if (me && m.id === me.id) {
+      const tag = document.createElement('span');
+      tag.className = 'me-tag';
+      tag.textContent = ' （我）';
+      n.appendChild(tag);
+    }
+    info.appendChild(n); info.appendChild(r);
+    row.appendChild(ava); row.appendChild(info);
+    box.appendChild(row);
+  });
+  document.getElementById('memberCount').textContent = '(' + ((list || []).length) + '/' + famMax + ')';
+}
+
+let famMax = 3;
+
+function applyFamily(d) {
+  famData = d;
+  famMax = d.maxMembers || 3;
+  document.getElementById('famName').textContent = d.name || '我们的小家';
+  document.getElementById('inviteCode').textContent = d.inviteCode || '————————';
+  document.getElementById('refreshBtn').style.display = d.isOwner ? '' : 'none';
+  paintMembers(d.members);
+}
+
+async function loadFamily() {
+  const r = await LovePage.api('/api/family/info');
+  if (r.code === 200 && r.data) {
+    applyFamily(r.data);
+  } else if (r.code === 401) {
+    location.replace('/login?redirect=' + encodeURIComponent('/family'));
+  } else {
+    LovePage.toast(r.message || '加载失败');
+  }
+}
+
+async function copyInvite() {
+  const code = (famData && famData.inviteCode) || '';
+  if (!code || code === '————————') { LovePage.toast('暂无邀请码'); return; }
+  try {
+    await navigator.clipboard.writeText(code);
+    LovePage.toast('邀请码已复制');
+  } catch (e) {
+    LovePage.toast('请长按邀请码手动复制');
+  }
+}
+
+async function refreshInvite() {
+  const r = await LovePage.api('/api/family/invite-code/refresh', { method: 'POST' });
+  if (r.code === 200) {
+    LovePage.toast('邀请码已刷新');
+    await loadFamily();
+  } else {
+    LovePage.toast(r.message || '刷新失败');
+  }
+}
+
+function openModal(type) {
+  currentModal = type;
+  const title = document.getElementById('modalTitle');
+  const body = document.getElementById('modalBody');
+  const ok = document.getElementById('modalOk');
+  let html = '';
+  if (type === 'join') {
+    title.textContent = '加入其他家庭';
+    html = '<div class="lp-field"><label>邀请码</label><input id="mInvite" type="text" maxlength="16" placeholder="输入对方发来的邀请码" style="text-transform:uppercase"></div>';
+    ok.textContent = '加入';
+    ok.className = 'lp-btn';
+  } else if (type === 'create') {
+    title.textContent = '创建新家庭';
+    html = '<div class="lp-field"><label>家庭名称（可选）</label><input id="mName" type="text" maxlength="30" placeholder="例如：我们的小家"></div><div class="reg-hint" style="font-size:11px;color:#B5ADB0;line-height:1.5">创建后你会迁出当前家庭，邀请码会重新生成。</div>';
+    ok.textContent = '创建';
+    ok.className = 'lp-btn';
+  } else if (type === 'rename') {
+    title.textContent = '修改家庭名称';
+    html = '<div class="lp-field"><label>家庭名称</label><input id="mName" type="text" maxlength="50" value="' + escapeAttr(famData && famData.name) + '"></div>';
+    ok.textContent = '保存';
+    ok.className = 'lp-btn';
+  } else if (type === 'leave') {
+    title.textContent = '退出家庭';
+    html = '<div style="font-size:14px;color:#6B6466;line-height:1.6">退出后你将迁到一个独立的小家，原有的家庭成员和数据不会删除。确定继续吗？</div>';
+    ok.textContent = '确定退出';
+    ok.className = 'lp-btn danger-link';
+  }
+  body.innerHTML = html;
+  document.getElementById('modalMask').classList.add('show');
+}
+function closeModal() {
+  document.getElementById('modalMask').classList.remove('show');
+  currentModal = null;
+}
+function escapeAttr(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+async function confirmModal() {
+  const ok = document.getElementById('modalOk');
+  ok.disabled = true;
+  try {
+    if (currentModal === 'join') {
+      const inviteCode = (document.getElementById('mInvite').value || '').trim().toUpperCase();
+      if (!inviteCode) { LovePage.toast('请输入邀请码'); return; }
+      const r = await LovePage.api('/api/family/join', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ inviteCode })
+      });
+      if (r.code === 200) { LovePage.toast('已加入家庭'); closeModal(); await afterMemberChange(); }
+      else LovePage.toast(r.message || '加入失败');
+    } else if (currentModal === 'create') {
+      const name = (document.getElementById('mName').value || '').trim();
+      const r = await LovePage.api('/api/family/create', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name })
+      });
+      if (r.code === 200) { LovePage.toast('家庭已创建'); closeModal(); await afterMemberChange(); }
+      else LovePage.toast(r.message || '创建失败');
+    } else if (currentModal === 'rename') {
+      const name = (document.getElementById('mName').value || '').trim();
+      if (!name) { LovePage.toast('请输入家庭名称'); return; }
+      const r = await LovePage.api('/api/family/rename', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name })
+      });
+      if (r.code === 200) { LovePage.toast('家庭名称已更新'); closeModal(); await loadFamily(); }
+      else LovePage.toast(r.message || '修改失败');
+    } else if (currentModal === 'leave') {
+      const r = await LovePage.api('/api/family/leave', { method: 'POST' });
+      if (r.code === 200) {
+        LovePage.toast('已退出家庭');
+        closeModal();
+        if (r.data) { LovePage.persistUser(LovePage.normalizeUser(r.data)); }
+        await afterMemberChange();
+      } else LovePage.toast(r.message || '退出失败');
+    }
+  } catch (e) {
+    LovePage.toast('操作失败');
+  } finally {
+    ok.disabled = false;
+  }
+}
+
+async function afterMemberChange() {
+  const u = await LovePage.requireAuth();
+  me = u;
+  if (u) document.body.classList.toggle('is-chef', LovePage.isChef());
+  await loadFamily();
+}
+
+(async function () {
+  me = await LovePage.ready({ chefOnly: false });
+  if (!me) return;
+  await loadFamily();
+})();
+</script>
+</body>
+</html>

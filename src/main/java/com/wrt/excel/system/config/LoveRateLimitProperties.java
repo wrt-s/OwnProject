@@ -15,6 +15,7 @@ public class LoveRateLimitProperties {
 
     private Login login = new Login();
     private Chat chat = new Chat();
+    private Register register = new Register();
 
     @Data
     public static class Login {
@@ -32,5 +33,19 @@ public class LoveRateLimitProperties {
         private int requestsPerMinute = 20;
         /** 每个登录用户每小时最多请求次数 */
         private int requestsPerHour = 80;
+    }
+
+    /**
+     * 注册接口防刷：按来源 IP 做三档窗口限制。
+     * 注册本身会创建用户和家庭，是唯一无需登录就能写库的入口，成本最高。
+     */
+    @Data
+    public static class Register {
+        /** 同一 IP 每分钟最多提交次数 */
+        private int ipMaxPerMinute = 5;
+        /** 同一 IP 每小时最多提交次数 */
+        private int ipMaxPerHour = 20;
+        /** 同一 IP 每天最多提交次数 */
+        private int ipMaxPerDay = 60;
     }
 }

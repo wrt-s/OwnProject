@@ -247,7 +247,39 @@ public class LotteryService {
         stats.put("todayDraws", todayDraws);
         stats.put("winRate", String.format("%.1f", winRate));
         stats.put("winCount", winRecords.size());
-        
+
+        return stats;
+    }
+
+    /** 家庭维度抽奖统计：只统计指定用户范围内的抽奖数据 */
+    public Map<String, Object> getFamilyLotteryStats(java.util.List<Long> userIds) {
+        Map<String, Object> stats = new HashMap<>();
+
+        long totalDraws = lotteryRecordMapper.selectCount(
+                new LambdaQueryWrapper<LotteryRecord>().in(LotteryRecord::getUserId, userIds));
+        List<LotteryRecord> winRecords = lotteryRecordMapper.selectList(
+                new LambdaQueryWrapper<LotteryRecord>().in(LotteryRecord::getUserId, userIds)
+                        .eq(LotteryRecord::getPrizeType, "coins"));
+        int totalWin = winRecords.stream().mapToInt(LotteryRecord::getPrizeValue).sum();
+        long totalCost = totalDraws * LOTTERY_COST;
+
+        LambdaQueryWrapper<LotteryRecord> userWrapper = new LambdaQueryWrapper<>();
+        userWrapper.select(LotteryRecord::getUserId).in(LotteryRecord::getUserId, userIds).groupBy(LotteryRecord::getUserId);
+        long uniqueUsers = lotteryRecordMapper.selectCount(userWrapper);
+
+        long todayDraws = lotteryRecordMapper.selectCount(
+                new LambdaQueryWrapper<LotteryRecord>().in(LotteryRecord::getUserId, userIds)
+                        .ge(LotteryRecord::getCreatedAt, java.time.LocalDate.now().atStartOfDay()));
+        double winRate = totalDraws > 0 ? (double) winRecords.size() / totalDraws * 100 : 0;
+
+        stats.put("totalDraws", totalDraws);
+        stats.put("totalCost", totalCost);
+        stats.put("totalWin", totalWin);
+        stats.put("netProfit", (int) totalWin - (int) totalCost);
+        stats.put("uniqueUsers", uniqueUsers);
+        stats.put("todayDraws", todayDraws);
+        stats.put("winRate", String.format("%.1f", winRate));
+        stats.put("winCount", winRecords.size());
         return stats;
     }
 }

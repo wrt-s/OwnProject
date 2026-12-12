@@ -120,6 +120,39 @@ public class OnlineUserService {
         return stats;
     }
 
+    /**
+     * 家庭维度的近似在线统计。
+     * 在线用户按 familyId 过滤；访客计数（totalVisitors/todayVisitors）是全站累计值、
+     * 无法归属到具体家庭，因此不返回，避免泄露全站数据。
+     */
+    public Map<String, Object> getFamilyOnlineStats(Long familyId) {
+        Long fid = familyId != null ? familyId : AuthService.DEFAULT_FAMILY_ID;
+        LocalDateTime threshold = LocalDateTime.now().minusSeconds(ONLINE_SECONDS);
+        long auth = onlineByUser.values().stream()
+                .filter(i -> fid.equals(i.getFamilyId()))
+                .filter(i -> i.getLastSeen() != null && i.getLastSeen().isAfter(threshold))
+                .count();
+        Map<String, Object> stats = new HashMap<>();
+        stats.put("familyId", fid);
+        stats.put("familyOnlineCount", (int) auth);
+        stats.put("familyOnlineMembers", onlineByUser.values().stream()
+                .filter(i -> fid.equals(i.getFamilyId()))
+                .filter(i -> i.getLastSeen() != null && i.getLastSeen().isAfter(threshold))
+                .map(this::toPublic)
+                .collect(Collectors.toList()));
+        return stats;
+    }
+
+    /** 家庭维度在线人数（不含匿名访客，匿名无法归属家庭） */
+    public int getFamilyOnlineCount(Long familyId) {
+        Long fid = familyId != null ? familyId : AuthService.DEFAULT_FAMILY_ID;
+        LocalDateTime threshold = LocalDateTime.now().minusSeconds(ONLINE_SECONDS);
+        return (int) onlineByUser.values().stream()
+                .filter(i -> fid.equals(i.getFamilyId()))
+                .filter(i -> i.getLastSeen() != null && i.getLastSeen().isAfter(threshold))
+                .count();
+    }
+
     public List<Map<String, Object>> listOnlineUsers() {
         LocalDateTime threshold = LocalDateTime.now().minusSeconds(ONLINE_SECONDS);
         return onlineByUser.values().stream()

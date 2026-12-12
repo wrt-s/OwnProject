@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpSession;
 import com.wrt.excel.system.service.FileUploadService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.DigestUtils;
 import org.springframework.util.StringUtils;
 
@@ -34,6 +35,7 @@ public class AuthService {
 
     private final UserMapper userMapper;
     private final FileUploadService fileUploadService;
+    private final FamilyService familyService;
 
     /**
      * 与登录校验相同的 MD5（UTF-8 小写十六进制）。
@@ -74,6 +76,55 @@ public class AuthService {
             user.setFamilyId(fid);
             userMapper.updateById(user);
         }
+        bindSession(user, session);
+        return user;
+    }
+
+    /**
+     * 注册：创建用户并创建/加入家庭，注册后直接登录（绑定 Session）。
+     * mode=CREATE 建新家庭（点单方 ORDERER），mode=JOIN 凭邀请码加入（做餐方 CHEF）。
+     */
+    @Transactional
+    public User register(String phone, String password, String nickname,
+                         String mode, String inviteCode, String familyName, HttpSession session) {
+        if (!StringUtils.hasText(phone) || !StringUtils.hasText(password)) {
+            throw new IllegalArgumentException("请输入手机号和密码");
+        }
+        phone = phone.trim();
+        if (!phone.matches("1[3-9]\\d{9}")) {
+            throw new IllegalArgumentException("请输入正确的 11 位手机号");
+        }
+        String pwd = password.trim();
+        if (pwd.length() < 6 || pwd.length() > 32) {
+            throw new IllegalArgumentException("密码需为 6～32 位");
+        }
+        String nick = StringUtils.hasText(nickname) ? nickname.trim() : "Love 用户";
+        if (nick.length() > 20) {
+            throw new IllegalArgumentException("昵称最多 20 个字符");
+        }
+        // 手机号唯一
+        Long exists = userMapper.selectCount(new LambdaQueryWrapper<User>().eq(User::getPhone, phone));
+        if (exists != null && exists > 0) {
+            throw new IllegalArgumentException("该手机号已注册，请直接登录");
+        }
+
+        User user = new User();
+        user.setPhone(phone);
+        user.setPassword(hashPassword(pwd));
+        user.setNickname(nick);
+        user.setRole(User.ROLE_ORDERER);
+        user.setLastLoginTime(LocalDateTime.now());
+        userMapper.insert(user);
+
+        String m = mode == null ? "CREATE" : mode.trim().toUpperCase();
+        if ("JOIN".equals(m)) {
+            familyService.joinFamily(user, inviteCode);
+        } else {
+            familyService.createFamily(user, familyName);
+        }
+        // family 变更后再回写一次，确保落库
+        userMapper.updateById(user);
+
         bindSession(user, session);
         return user;
     }
@@ -189,7 +240,7 @@ public class AuthService {
     /**
      * 解析目标用户：
      * - ORDERER：强制 Session，忽略不匹配的 clientUserId
-     * - CHEF：若传入 clientUserId 则允许代查/代操作（厨房/管理 API），否则用 Session
+     * - CHEF：传入 clientUserId 时仅允许同家庭成员（防止跨家庭越权），否则用 Session
      */
     public static Long sessionFamilyId(HttpSession session) {
         if (session == null) return null;
@@ -217,6 +268,22 @@ public class AuthService {
         }
     }
 
+
+    /**
+     * 当前用户所属家庭的全部成员 id。用于把全站统计按家庭隔离。
+     * 无家庭成员时返回只含自己 id 的列表，避免空列表导致统计异常。
+     */
+    public java.util.List<Long> familyUserIds(HttpSession session) {
+        Long sid = requireSessionUserId(session);
+        Long fid = sessionFamilyId(session);
+        if (fid == null) fid = DEFAULT_FAMILY_ID;
+        List<Long> ids = userMapper.selectList(new LambdaQueryWrapper<User>()
+                        .select(User::getId)
+                        .eq(User::getFamilyId, fid))
+                .stream().map(User::getId).filter(Objects::nonNull).collect(java.util.stream.Collectors.toList());
+        if (ids.isEmpty()) ids.add(sid);
+        return ids;
+    }
 
     /** 同家庭点单方（爱心币归属方）；无则返回 null */
     public User findFamilyOrderer(Long familyId) {
@@ -259,16 +326,22 @@ public class AuthService {
         return roleMatch != null ? roleMatch : anyOther;
     }
 
-    public static Long resolveTargetUserId(HttpSession session, Long clientUserId) {
+    public Long resolveTargetUserId(HttpSession session, Long clientUserId) {
         Long sid = requireSessionUserId(session);
         if (clientUserId == null || Objects.equals(clientUserId, sid)) {
             return sid;
         }
-        if (isChefSession(session)) {
-            return clientUserId;
+        if (!isChefSession(session)) {
+            // 点单方传入他人 id：忽略，始终用 Session
+            return sid;
         }
-        // 点单方传入他人 id：忽略，始终用 Session
-        return sid;
+        // 做餐方代查/代操作：目标必须属于同一家庭，否则拒绝（防止跨家庭越权）
+        User target = userMapper.selectById(clientUserId);
+        if (target == null) {
+            throw new IllegalArgumentException("用户不存在");
+        }
+        assertSameFamily(target.getFamilyId(), session);
+        return target.getId();
     }
 
     /**

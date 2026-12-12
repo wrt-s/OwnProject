@@ -1,0 +1,42 @@
+version: '3.8'
+
+# Love app only — shares existing excel_love-order-network / love-order-mysql
+services:
+  love-app:
+    image: excel-app:latest
+    container_name: love-app
+    restart: unless-stopped
+    ports:
+      - "80:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/love_app?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: '${SPRING_DATASOURCE_PASSWORD:-}'
+      JAVA_OPTS: "-Xms128m -Xmx384m -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -Dserver.port=8080"
+      SERVER_PORT: "8080"
+      TZ: Asia/Shanghai
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      AMAP_WEB_KEY: ${AMAP_WEB_KEY:-}
+      WECHAT_ENABLED: ${WECHAT_ENABLED:-true}
+      WECHAT_APP_ID: ${WECHAT_APP_ID:-}
+      WECHAT_APP_SECRET: ${WECHAT_APP_SECRET:-}
+      WECHAT_TOKEN: ${WECHAT_TOKEN:-}
+      WECHAT_CHEF_OPENID: ${WECHAT_CHEF_OPENID:-}
+      WECHAT_ORDERER_OPENID: ${WECHAT_ORDERER_OPENID:-}
+      WECHAT_TEMPLATE_NEW_ORDER: ${WECHAT_TEMPLATE_NEW_ORDER:-}
+      WECHAT_TEMPLATE_STATUS: ${WECHAT_TEMPLATE_STATUS:-}
+      WECHAT_TEMPLATE_ANNIVERSARY: ${WECHAT_TEMPLATE_ANNIVERSARY:-}
+      WECHAT_TEMPLATE_TODO: ${WECHAT_TEMPLATE_TODO:-}
+      WECHAT_TEMPLATE_PERIOD: ${WECHAT_TEMPLATE_PERIOD:-}
+      WECHAT_TEMPLATE_TASTE: ${WECHAT_TEMPLATE_TASTE:-}
+      WECHAT_TEMPLATE_QUIZ: ${WECHAT_TEMPLATE_QUIZ:-}
+      WECHAT_PAGE_BASE_URL: ${WECHAT_PAGE_BASE_URL:-}
+    volumes:
+      - ./runtime-love.jar:/app/excel.jar
+      - ./uploads:/app/uploads
+    networks:
+      - excel_love-order-network
+
+networks:
+  excel_love-order-network:
+    external: true
