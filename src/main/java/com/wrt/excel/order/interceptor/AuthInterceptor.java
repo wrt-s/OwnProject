@@ -143,20 +143,20 @@ public class AuthInterceptor implements HandlerInterceptor {
 
     private String chefDenyMessage(String path) {
         if (path.equals("/family-location") || path.startsWith("/family-location/")) {
-            return "仅做餐方可查看家人位置";
+            return "仅布布可查看家人位置";
         }
         if (path.startsWith("/ai-settings")) {
-            return "仅做餐方可配置小布参数";
+            return "仅布布可配置小布参数";
         }
-        return "仅做餐方可查看数据看板";
+        return "仅布布可查看数据看板";
     }
 
     /** 家人位置查看类接口使用专属提示；其余做餐方接口沿用通用文案。 */
     private String chefApiDenyMessage(String path) {
         if (path.startsWith("/api/family-location/")) {
-            return "仅做餐方可查看家人位置";
+            return "仅布布可查看家人位置";
         }
-        return "仅做餐方可以操作";
+        return "仅布布可以操作";
     }
 
     private boolean requiresChef(String path, String method) {

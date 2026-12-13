@@ -139,23 +139,25 @@ function paintMembers(list) {
     const n = document.createElement('div');
     n.className = 'n';
     n.textContent = m.nickname || '成员';
+    const roleLabel = m.roleLabel || (m.role === 'CHEF' ? '布布' : '一二');
     const r = document.createElement('div');
     r.className = 'r';
-    r.textContent = '🍽️ ' + (m.roleLabel || (m.role === 'CHEF' ? '做餐方' : '点单方'));
+    r.textContent = '🍽️ ' + roleLabel;
     if (me && m.id === me.id) {
       const tag = document.createElement('span');
       tag.className = 'me-tag';
       tag.textContent = ' （我）';
       n.appendChild(tag);
     }
-    info.appendChild(n); info.appendChild(r);
+    info.appendChild(n);
+    if ((m.nickname || '') !== roleLabel) info.appendChild(r);
     row.appendChild(ava); row.appendChild(info);
     box.appendChild(row);
   });
   document.getElementById('memberCount').textContent = '(' + ((list || []).length) + '/' + famMax + ')';
 }
 
-let famMax = 3;
+let famMax = 4;
 
 function applyFamily(d) {
   famData = d;

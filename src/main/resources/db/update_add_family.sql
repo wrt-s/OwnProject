@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS `family` (
 
 -- 默认家庭（兼容现有预置的 ORDERER/CHEF 两个账号 family_id=1）
 INSERT INTO `family` (`id`, `name`, `invite_code`, `owner_id`)
-SELECT 1, '佳宝和做餐方的小家', 'LOVE0001', 1
+SELECT 1, '佳宝和布布的小家', 'LOVE0001', 1
 WHERE NOT EXISTS (SELECT 1 FROM `family` WHERE `id` = 1);
 
 -- 家庭成员上限校验用：加入家庭时要按 family_id 数人数（SELECT ... FOR UPDATE），

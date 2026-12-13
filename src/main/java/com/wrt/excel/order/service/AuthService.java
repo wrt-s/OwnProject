@@ -178,7 +178,7 @@ public class AuthService {
         m.put("phone", user.getPhone());
         m.put("role", user.normalizedRole());
         m.put("familyId", user.getFamilyId() != null ? user.getFamilyId() : DEFAULT_FAMILY_ID);
-        m.put("roleLabel", user.isChef() ? "做餐方" : "点单方");
+        m.put("roleLabel", user.isChef() ? "布布" : "一二");
         m.put("avatarUrl", readableAvatar(user.getAvatarUrl()));
         m.put("themeColor", user.getThemeColor());
         m.put("lastLoginTime", user.getLastLoginTime());

@@ -29,7 +29,7 @@
 
 <section class="admin-sec active" id="sec-dishes">
   <div id="dishWriteBar" style="margin-bottom:12px"><button class="lp-btn block" type="button" onclick="openDishModal()">＋ 新增菜品</button></div>
-  <p id="dishReadOnlyHint" style="display:none;font-size:12px;color:var(--muted);margin:0 0 10px">点单方可新增菜品、维护图片与信息；上下架/删除仍需做餐方</p>
+  <p id="dishReadOnlyHint" style="display:none;font-size:12px;color:var(--muted);margin:0 0 10px">一二可新增菜品、维护图片与信息；上下架/删除仍需布布</p>
   <div class="lp-field"><input id="dishFilter" type="search" placeholder="搜索菜品" oninput="renderDishes()"></div>
   <div id="dishList" class="lp-list"><div class="lp-empty"><p>加载中…</p></div></div>
 </section>
@@ -328,12 +328,12 @@ async function saveDish(){
   else LovePage.toast(r.message||'保存失败');
 }
 async function toggleSold(id, current){
-  if(!LovePage.isChef()){ LovePage.toast('仅做餐方可修改菜品'); return; }
+  if(!LovePage.isChef()){ LovePage.toast('仅布布可修改菜品'); return; }
   const r=await LovePage.api('/api/dish/toggleSoldOut',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dishId:id, isSoldOut: current})});
   if(r.code===200){ LovePage.toast('已更新'); loadDishes(); } else LovePage.toast(r.message||'失败');
 }
 async function deleteDish(id){
-  if(!LovePage.isChef()){ LovePage.toast('仅做餐方可修改菜品'); return; }
+  if(!LovePage.isChef()){ LovePage.toast('仅布布可修改菜品'); return; }
   if(!await LovePage.confirm('确定删除该菜品？', { danger: true })) return;
   const r=await LovePage.api(`/api/dish/delete/${id}`,{method:'DELETE'});
   if(r.code===200){ LovePage.toast('已删除'); loadDishes(); } else LovePage.toast(r.message||'删除失败');

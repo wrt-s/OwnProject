@@ -1,5 +1,5 @@
 -- 成就模块重设计（布布大厨）
--- 目标：去油腻文案、区分点单方/做餐方、保留已解锁记录（按 achievement_id）
+-- 目标：去油腻文案、区分一二/布布、保留已解锁记录（按 achievement_id）
 
 USE love_app;
 
@@ -59,7 +59,7 @@ UPDATE `achievement` SET
   `target_role`='ORDERER', `category`='点单日常', `is_active`=1
 WHERE `id`=5;
 
--- 新增点单方成就（按 name 幂等）
+-- 新增一二成就（按 name 幂等）
 INSERT INTO `achievement` (`name`,`description`,`icon`,`condition_type`,`condition_value`,`reward`,`reward_coins`,`target_role`,`category`,`is_active`)
 SELECT '半月食记','累计完成 30 次点单','📔','order_count',30,'爱心币奖励',50,'ORDERER','点单日常',1
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `achievement` WHERE `name`='半月食记');
@@ -68,7 +68,7 @@ INSERT INTO `achievement` (`name`,`description`,`icon`,`condition_type`,`conditi
 SELECT '百次餐桌','累计完成 100 次点单','🏅','order_count',100,'爱心币大奖励',120,'ORDERER','点单日常',1
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `achievement` WHERE `name`='百次餐桌');
 
--- 做餐方成就
+-- 布布成就
 INSERT INTO `achievement` (`name`,`description`,`icon`,`condition_type`,`condition_value`,`reward`,`reward_coins`,`target_role`,`category`,`is_active`)
 SELECT '开张大吉','完成第 1 单出餐','🍳','cook_count',1,'爱心币小奖励',10,'CHEF','做餐日常',1
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `achievement` WHERE `name`='开张大吉');

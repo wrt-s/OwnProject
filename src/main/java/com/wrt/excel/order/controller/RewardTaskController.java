@@ -84,7 +84,7 @@ public class RewardTaskController {
             }
             if (user.isChef()) {
                 result.put("code", 400);
-                result.put("message", "做餐方请用管理入口，无需自己领任务币");
+                result.put("message", "布布请用管理入口，无需自己领任务币");
                 return result;
             }
             Long taskId = body.get("taskId") != null ? Long.valueOf(body.get("taskId").toString()) : null;
@@ -98,7 +98,7 @@ public class RewardTaskController {
             RewardTaskClaim claim = rewardTaskService.claim(taskId, user.getId(), fid, remark);
             result.put("code", 200);
             result.put("message", "pending".equals(claim.getStatus())
-                    ? "已提交，等待做餐方确认后到账"
+                    ? "已提交，等待布布确认后到账"
                     : ("完成！+" + claim.getCoinsAwarded() + " 爱心币"));
             result.put("data", claim);
         } catch (IllegalArgumentException | IllegalStateException e) {
@@ -243,7 +243,7 @@ public class RewardTaskController {
         }
         if (!user.isChef()) {
             result.put("code", 403);
-            result.put("message", "仅做餐方可操作");
+            result.put("message", "仅布布可操作");
             return null;
         }
         return user;

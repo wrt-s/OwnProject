@@ -28,7 +28,7 @@
     <button class="lp-btn sm" type="button" id="btnAddCoin" onclick="showAddModal()">充值 / 发放</button>
     <button class="lp-btn sm ghost" type="button" id="btnUseCoin" onclick="showUseModal()">调整使用</button>
   </div>
-  <div id="coinOrdererHint" class="orderer-only" style="display:none;margin-top:12px;font-size:12px;color:var(--muted)">可在下方「任务赚币」完成任务领币；手动充值/发放由做餐方操作</div>
+  <div id="coinOrdererHint" class="orderer-only" style="display:none;margin-top:12px;font-size:12px;color:var(--muted)">可在下方「任务赚币」完成任务领币；手动充值/发放由布布操作</div>
 </div>
 
 <!-- ORDERER：任务赚币 -->
@@ -61,7 +61,7 @@
     <div class="lp-field"><label>奖励币数</label><input id="taskEditCoins" type="number" min="1" value="10"></div>
     <div class="lp-field"><label>每日次数（0不限）</label><input id="taskEditLimit" type="number" min="0" value="1"></div>
     <label class="lp-chip" style="margin-bottom:12px;display:inline-flex;align-items:center">
-      <input type="checkbox" id="taskEditConfirm" style="margin-right:6px"> 需做餐方确认后发币
+      <input type="checkbox" id="taskEditConfirm" style="margin-right:6px"> 需布布确认后发币
     </label>
     <button class="lp-btn block" type="button" onclick="saveTaskEdit()">保存</button>
   </div>
@@ -135,12 +135,12 @@ async function resolveCoinTarget() {
     coinTargetUserId = oid;
     try {
       const r = await LovePage.api('/api/online/partner');
-      coinTargetNickname = (r && r.data && r.data.nickname) || '点单方';
-    } catch (e) { coinTargetNickname = '点单方'; }
+      coinTargetNickname = (r && r.data && r.data.nickname) || '一二';
+    } catch (e) { coinTargetNickname = '一二'; }
   } else {
     coinTargetUserId = LovePage.getUserId();
     coinTargetNickname = '';
-    LovePage.toast('未找到点单方，暂显示自己的余额');
+    LovePage.toast('未找到一二，暂显示自己的余额');
   }
   return coinTargetUserId;
 }
@@ -223,7 +223,7 @@ function unlockCoinBtn(id) {
 }
 async function confirmAdd() {
   if (coinBusy) return;
-  if (!LovePage.isChef()) { LovePage.toast('仅做餐方可发放爱心币'); return; }
+  if (!LovePage.isChef()) { LovePage.toast('仅布布可发放爱心币'); return; }
   const amount = Number(document.getElementById('addAmount').value);
   const type = document.getElementById('addType').value;
   const remark = document.getElementById('addRemark').value.trim();
@@ -291,9 +291,9 @@ window.__afterAuth = async () => {
   const balSub = document.getElementById('balanceSub');
   const txTitle = document.getElementById('txListTitle');
   if (isChef) {
-    if (balLabel) balLabel.textContent = (coinTargetNickname ? (coinTargetNickname + '的余额') : '点单方余额');
-    if (balSub) balSub.textContent = '💖 点单方爱心币';
-    if (txTitle) txTitle.textContent = '点单方流水';
+    if (balLabel) balLabel.textContent = (coinTargetNickname ? (coinTargetNickname + '的余额') : '一二余额');
+    if (balSub) balSub.textContent = '💖 一二爱心币';
+    if (txTitle) txTitle.textContent = '一二流水';
   } else {
     if (balLabel) balLabel.textContent = '当前余额';
     if (balSub) balSub.textContent = '💖 爱心币';
@@ -313,11 +313,11 @@ window.__afterAuth = async () => {
 // ORDERER 禁止打开加币弹窗
 const _showAdd = typeof showAddModal === 'function' ? showAddModal : null;
 showAddModal = function () {
-  if (!LovePage.isChef()) { LovePage.toast('仅做餐方可充值/发放'); return; }
+  if (!LovePage.isChef()) { LovePage.toast('仅布布可充值/发放'); return; }
   document.getElementById('addModal').classList.add('show');
 };
 showUseModal = function () {
-  if (!LovePage.isChef()) { LovePage.toast('仅做餐方可操作'); return; }
+  if (!LovePage.isChef()) { LovePage.toast('仅布布可操作'); return; }
   document.getElementById('useModal').classList.add('show');
 };
 

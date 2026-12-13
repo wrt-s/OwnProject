@@ -217,10 +217,10 @@ public class OnlineUserService {
         } else {
             Map<String, Object> placeholder = new HashMap<>();
             placeholder.put("role", User.ROLE_ORDERER);
-            placeholder.put("roleLabel", "点单方");
+            placeholder.put("roleLabel", "一二");
             placeholder.put("online", false);
             placeholder.put("status", "offline");
-            placeholder.put("nickname", "点单方");
+            placeholder.put("nickname", "一二");
             placeholder.put("lastSeen", null);
             placeholder.put("lastSeenText", "暂无记录");
             result.add(placeholder);
@@ -235,7 +235,7 @@ public class OnlineUserService {
         if (list.isEmpty()) {
             summary.put("online", false);
             summary.put("status", "offline");
-            summary.put("nickname", "点单方");
+            summary.put("nickname", "一二");
             summary.put("lastSeen", null);
             summary.put("lastSeenText", "暂无记录");
             summary.put("partners", list);
@@ -260,7 +260,7 @@ public class OnlineUserService {
         if ("ADMIN".equalsIgnoreCase(role)) role = User.ROLE_CHEF;
         if ("USER".equalsIgnoreCase(role)) role = User.ROLE_ORDERER;
         m.put("role", role);
-        m.put("roleLabel", User.ROLE_CHEF.equals(role) ? "做餐方" : "点单方");
+        m.put("roleLabel", User.ROLE_CHEF.equals(role) ? "布布" : "一二");
         m.put("familyId", info.getFamilyId());
         LocalDateTime threshold = LocalDateTime.now().minusSeconds(ONLINE_SECONDS);
         boolean online = info.getLastSeen() != null && info.getLastSeen().isAfter(threshold);

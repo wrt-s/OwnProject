@@ -241,14 +241,14 @@ public class MoodService {
         trend.put("to", end.toString());
         Map<String, Object> oTrend = new LinkedHashMap<>();
         oTrend.put("userId", ordererId);
-        oTrend.put("nickname", orderer != null && orderer.getNickname() != null ? orderer.getNickname() : "点单方");
+        oTrend.put("nickname", orderer != null && orderer.getNickname() != null ? orderer.getNickname() : "一二");
         oTrend.put("recorded", ordererRecorded);
         oTrend.put("happy", ordererHappy);
         oTrend.put("other", ordererOther);
         trend.put("orderer", oTrend);
         Map<String, Object> cTrend = new LinkedHashMap<>();
         cTrend.put("userId", chefId);
-        cTrend.put("nickname", chef != null && chef.getNickname() != null ? chef.getNickname() : "做餐方");
+        cTrend.put("nickname", chef != null && chef.getNickname() != null ? chef.getNickname() : "布布");
         cTrend.put("recorded", chefRecorded);
         cTrend.put("happy", chefHappy);
         cTrend.put("other", chefOther);
@@ -261,8 +261,8 @@ public class MoodService {
         out.put("to", end.toString());
         out.put("ordererUserId", ordererId);
         out.put("chefUserId", chefId);
-        out.put("ordererNickname", orderer != null && orderer.getNickname() != null ? orderer.getNickname() : "点单方");
-        out.put("chefNickname", chef != null && chef.getNickname() != null ? chef.getNickname() : "做餐方");
+        out.put("ordererNickname", orderer != null && orderer.getNickname() != null ? orderer.getNickname() : "一二");
+        out.put("chefNickname", chef != null && chef.getNickname() != null ? chef.getNickname() : "布布");
         out.put("days", days);
         out.put("trend", trend);
         out.put("moods", MOOD_CATALOG);
@@ -310,10 +310,10 @@ public class MoodService {
 
     private static String buildTrendSummary(int oH, int oO, int oR, int cH, int cO, int cR) {
         if (oR == 0 && cR == 0) return "这周还没人记心情，去点一颗小情绪吧～";
-        String left = oR == 0 ? "点单方这周还没记"
-                : ("点单方开心类 " + oH + "，其他 " + oO);
-        String right = cR == 0 ? "做餐方这周还没记"
-                : ("做餐方开心类 " + cH + "，其他 " + cO);
+        String left = oR == 0 ? "一二这周还没记"
+                : ("一二开心类 " + oH + "，其他 " + oO);
+        String right = cR == 0 ? "布布这周还没记"
+                : ("布布开心类 " + cH + "，其他 " + cO);
         return left + "；" + right + "。";
     }
 

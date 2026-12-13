@@ -231,7 +231,7 @@ public class FamilyMemberLocationTrailService {
         String role = row.getRole();
         m.put("role", role);
         boolean chef = role != null && ("CHEF".equalsIgnoreCase(role) || "ADMIN".equalsIgnoreCase(role));
-        m.put("roleLabel", chef ? "做餐方" : "点单方");
+        m.put("roleLabel", chef ? "布布" : "一二");
         m.put("self", Objects.equals(row.getUserId(), viewerUserId));
         m.put("lat", row.getLat());
         m.put("lng", row.getLng());

@@ -685,7 +685,7 @@ public class OrderService {
             }
         }
         String priceText = displayPrice(order);
-        String userLabel = "点单方";
+        String userLabel = "一二";
         try {
             // nickname optional; keep label simple
             userLabel = "宝贝";

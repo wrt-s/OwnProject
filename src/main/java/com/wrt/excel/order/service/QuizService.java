@@ -532,7 +532,7 @@ public class QuizService {
         m.put("id", u.getId());
         m.put("nickname", displayName(u));
         m.put("role", u.normalizedRole());
-        m.put("roleLabel", u.isChef() ? "做餐方" : "点单方");
+        m.put("roleLabel", u.isChef() ? "布布" : "一二");
         return m;
     }
 
@@ -543,6 +543,6 @@ public class QuizService {
         if (u.getNickname() != null && !u.getNickname().isBlank()) {
             return u.getNickname().trim();
         }
-        return u.isChef() ? "布布" : "点单方";
+        return u.isChef() ? "布布" : "一二";
     }
 }

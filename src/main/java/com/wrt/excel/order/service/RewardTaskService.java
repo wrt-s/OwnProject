@@ -178,7 +178,7 @@ public class RewardTaskService {
         if (task == null) throw new IllegalArgumentException("任务不存在");
         int coins = task.getCoinReward() != null ? task.getCoinReward() : 0;
         if (coins > 0) {
-            String desc = "完成任务「" + task.getName() + "」奖励（做餐方确认）";
+            String desc = "完成任务「" + task.getName() + "」奖励（布布确认）";
             coinService.addCoins(claim.getUserId(), coins, desc, "task_" + task.getName());
         }
         claim.setStatus("approved");
@@ -238,10 +238,10 @@ public class RewardTaskService {
         if (cnt != null && cnt > 0) return;
         Object[][] seeds = new Object[][]{
                 {"爱爱", "完成一次亲密互动～", 52, 0, 3, 1},
-                {"夸夸做餐方", "真诚夸一句今天的饭", 10, 0, 2, 2},
+                {"夸夸布布", "真诚夸一句今天的饭", 10, 0, 2, 2},
                 {"帮忙洗碗", "主动洗碗或收拾厨房", 15, 1, 1, 3},
                 {"早安吻", "早上给对方一个吻或暖心消息", 8, 0, 1, 4},
-                {"按摩放松", "给做餐方按摩放松一下", 20, 1, 1, 5}
+                {"按摩放松", "给布布按摩放松一下", 20, 1, 1, 5}
         };
         LocalDateTime now = LocalDateTime.now();
         for (Object[] s : seeds) {

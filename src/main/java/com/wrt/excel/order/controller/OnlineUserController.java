@@ -122,7 +122,7 @@ public class OnlineUserController {
             }
             if (!user.isChef() && !"ADMIN".equalsIgnoreCase(user.getRole())) {
                 result.put("code", 403);
-                result.put("message", "仅做餐方可查看点单方在线状态");
+                result.put("message", "仅布布可查看一二在线状态");
                 return result;
             }
             Long fid = user.getFamilyId() != null ? user.getFamilyId() : AuthService.DEFAULT_FAMILY_ID;
@@ -131,7 +131,7 @@ public class OnlineUserController {
             result.put("message", "success");
             result.put("data", summary);
         } catch (Exception e) {
-            log.error("查询点单方在线状态失败", e);
+            log.error("查询一二在线状态失败", e);
             result.put("code", 500);
             result.put("message", e.getMessage());
         }

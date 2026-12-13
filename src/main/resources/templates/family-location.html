@@ -562,7 +562,7 @@ async function refreshAll() {
 }
 
 (async function () {
-  const u = await LovePage.ready({ chefOnly: true, denied: 'location', message: '仅做餐方可查看家人位置' });
+  const u = await LovePage.ready({ chefOnly: true, denied: 'location', message: '仅布布可查看家人位置' });
   if (!u) return;
   trailDay = fmtDay(todayDay());
   updateTrailNav();

@@ -332,7 +332,7 @@ public class AiChatController {
         data.put("balance", balance);
         data.put("coinUserId", coinUid);
         data.put("coinScope", "orderer");
-        data.put("reply", "查过啦～点单方现在有 " + balance + " 爱心币。要花的话去点单页下单就好～");
+        data.put("reply", "查过啦～一二现在有 " + balance + " 爱心币。要花的话去点单页下单就好～");
     }
 
     /**

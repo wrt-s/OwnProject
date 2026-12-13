@@ -348,7 +348,7 @@ button, input, textarea { font-family: inherit; }
 }
 
 /* Header right cluster by role (no banner):
-   ORDERER: moods + coin; CHEF: anniversary + moods. LEFT=点单方 RIGHT=做餐方. */
+   ORDERER: moods + coin; CHEF: anniversary + moods. LEFT=一二 RIGHT=布布. */
 .header-right {
   display: flex;
   align-items: center;

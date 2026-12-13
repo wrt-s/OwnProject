@@ -98,7 +98,7 @@ public class AchievementService {
                 checkAndUnlockAchievements(order.getUserId());
             }
         } catch (Exception e) {
-            log.error("点单方成就检查失败: {}", e.getMessage());
+            log.error("一二成就检查失败: {}", e.getMessage());
         }
 
         Long familyId = null;
@@ -133,7 +133,7 @@ public class AchievementService {
             try {
                 checkAndUnlockAchievements(chef.getId());
             } catch (Exception e) {
-                log.error("做餐方成就检查失败 userId={}: {}", chef.getId(), e.getMessage());
+                log.error("布布成就检查失败 userId={}: {}", chef.getId(), e.getMessage());
             }
         }
     }

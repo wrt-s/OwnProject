@@ -54,7 +54,7 @@ public class AiBotConfigController {
             AuthService.requireSessionUserId(session);
             if (!AuthService.isChefSession(session)) {
                 result.put("code", 403);
-                result.put("message", "仅做餐方可配置小布");
+                result.put("message", "仅布布可配置小布");
                 return result;
             }
             result.put("code", 200);
@@ -85,7 +85,7 @@ public class AiBotConfigController {
             AuthService.requireSessionUserId(session);
             if (!AuthService.isChefSession(session)) {
                 result.put("code", 403);
-                result.put("message", "仅做餐方可配置小布");
+                result.put("message", "仅布布可配置小布");
                 return result;
             }
             Map<String, Object> saved = aiBotConfigService.saveFromAdmin(body);
@@ -135,7 +135,7 @@ public class AiBotConfigController {
             AuthService.requireSessionUserId(session);
             if (!AuthService.isChefSession(session)) {
                 result.put("code", 403);
-                result.put("message", "仅做餐方可配置小布");
+                result.put("message", "仅布布可配置小布");
                 return result;
             }
             String url = fileUploadService.uploadImage(file);

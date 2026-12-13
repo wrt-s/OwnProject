@@ -231,11 +231,11 @@ function handleHomeQueryParams() {
     const denied = qs.get('denied');
     if (denied === 'chef' || denied === 'dashboard' || denied === 'location') {
       const deniedText = {
-        dashboard: '仅做餐方可查看数据看板',
-        location: '仅做餐方可查看家人位置',
-        chef: '仅做餐方可访问该页面'
+        dashboard: '仅布布可查看数据看板',
+        location: '仅布布可查看家人位置',
+        chef: '仅布布可访问该页面'
       };
-      toast(deniedText[denied] || '仅做餐方可访问该页面');
+      toast(deniedText[denied] || '仅布布可访问该页面');
       qs.delete('denied');
       const next = qs.toString();
       const url = location.pathname + (next ? ('?' + next) : '') + (location.hash || '');
@@ -314,7 +314,7 @@ function normalizeUser(u) {
     nickname: u.nickname || 'Love 用户',
     phone: u.phone || '',
     role,
-    roleLabel: u.roleLabel || (role === 'CHEF' ? '做餐方' : '点单方'),
+    roleLabel: u.roleLabel || (role === 'CHEF' ? '布布' : '一二'),
     avatarUrl: u.avatarUrl
   };
 }
@@ -359,7 +359,7 @@ try {
     badge.textContent = (isChef() ? '👨‍🍳 ' : '🍜 ') + currentUser.roleLabel;
   }
   const adminTitle = document.getElementById('mineAdminGroupTitle');
-  if (adminTitle) adminTitle.textContent = isChef() ? '做餐方' : '菜单管理';
+  if (adminTitle) adminTitle.textContent = isChef() ? '管理' : '菜单管理';
   const title = document.getElementById('ordersTitle');
   if (title) title.textContent = isChef() ? '厨房订单' : '我的订单';
   if (isChef()) {
@@ -413,7 +413,7 @@ function switchTab(name) {
       const ubal = document.querySelector('#page-mine .ubal');
       if (ubal && !ubal.dataset.partnerLabeled) {
         ubal.dataset.partnerLabeled = '1';
-        ubal.innerHTML = '💖 点单方爱心币 <span data-coin>0</span>';
+        ubal.innerHTML = '💖 一二爱心币 <span data-coin>0</span>';
       }
     }
   }
@@ -579,8 +579,8 @@ function renderMoodTwinsHome(selfMood, partnerMood, partnerName) {
   const bothEmpty = !ordererMood && !chefMood;
   if (card) {
     const parts = [];
-    parts.push(ordererMood ? ('点单方 ' + moodEmojiOf(ordererMood)) : '点单方未记录');
-    parts.push(chefMood ? ('做餐方 ' + moodEmojiOf(chefMood)) : '做餐方未记录');
+    parts.push(ordererMood ? ('一二 ' + moodEmojiOf(ordererMood)) : '一二未记录');
+    parts.push(chefMood ? ('布布 ' + moodEmojiOf(chefMood)) : '布布未记录');
     card.setAttribute('aria-label', parts.join(' · '));
     card.classList.toggle('both-empty', bothEmpty);
     card.classList.toggle('has-any', !bothEmpty);
@@ -1897,7 +1897,7 @@ function renderOrders(orders) {
     box.innerHTML = emptyHtml(
       '📝',
       isChef() ? '暂无订单' : '暂无订单',
-      isChef() ? '等点单方下单吧~' : '快去点一份爱意吧~',
+      isChef() ? '等一二下单吧~' : '快去点一份爱意吧~',
       isChef() ? '' : '<button type="button" class="btn btn-primary" style="margin-top:16px" onclick="switchTab(\'order\')">去点单</button>'
     );
     return;
@@ -2198,14 +2198,14 @@ async function loadPartnerOnline() {
     const r = await api('/api/online/partner');
     const d = (r && r.code === 200 && r.data) ? r.data : null;
     if (!d) {
-      nameEl.textContent = '点单方';
+      nameEl.textContent = '一二';
       paintPersonAvatar(document.getElementById('partnerOnlineAvatar'), '', '🍜');
       if (metaEl) metaEl.textContent = '暂无状态';
       if (dotEl) dotEl.style.background = '#bbb';
       return;
     }
     const online = !!d.online;
-    nameEl.textContent = d.nickname || '点单方';
+    nameEl.textContent = d.nickname || '一二';
     paintPersonAvatar(document.getElementById('partnerOnlineAvatar'), d.avatarUrl, '🍜');
     if (metaEl) metaEl.textContent = online ? '在线' : ('离线 · ' + (d.lastSeenText || d.lastSeen || '暂无记录'));
     if (dotEl) {

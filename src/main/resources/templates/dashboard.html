@@ -57,12 +57,12 @@
   <main class="sub-body">
 <div class="lp-hero"><div class="emoji">📊</div><div class="desc">订单数据分析</div></div>
 <div class="lp-card" id="partnerOnlineCard" style="margin-bottom:12px">
-  <h3 style="margin:0 0 10px">💚 点单方在线状态</h3>
+  <h3 style="margin:0 0 10px">💚 一二在线状态</h3>
   <div style="display:flex;align-items:center;gap:10px">
     <span class="person-avatar" id="partnerOnlineAvatar" aria-hidden="true">🍜</span>
     <span id="partnerOnlineDot" style="width:10px;height:10px;border-radius:50%;background:#bbb;display:inline-block"></span>
     <div style="flex:1">
-      <div style="font-weight:700" id="partnerOnlineName">点单方</div>
+      <div style="font-weight:700" id="partnerOnlineName">一二</div>
       <div class="meta" style="font-size:12px;color:var(--muted)" id="partnerOnlineMeta">加载中…</div>
     </div>
     <button type="button" class="lp-btn sm" onclick="LovePage.loadPartnerOnline()">刷新</button>
@@ -70,10 +70,10 @@
 </div>
 
 <div class="lp-card" id="moodWeekCard" style="margin-bottom:12px">
-  <h3 style="margin:0 0 10px">💭 本周心情 · 左点单方 · 右做餐方</h3>
+  <h3 style="margin:0 0 10px">💭 本周心情 · 左一二 · 右布布</h3>
   <div class="mood-week" id="moodWeek">
     <div class="mood-week-head">
-      <span></span><span class="side-l">点单方</span><span class="side-r">做餐方</span>
+      <span></span><span class="side-l">一二</span><span class="side-r">布布</span>
     </div>
     <div class="mood-week-grid" id="moodWeekGrid">
       <div class="lp-empty" style="padding:12px"><p>加载中…</p></div>
@@ -248,7 +248,7 @@ async function loadMoodWeek() {
         };
         return '<div class="mood-week-row">' +
           '<div class="wd">' + LovePage.escapeHtml(day.label || '') + '</div>' +
-          cell(left, '点单方') + cell(right, '做餐方') +
+          cell(left, '一二') + cell(right, '布布') +
         '</div>';
       }).join('');
     }
@@ -261,9 +261,9 @@ async function loadMoodWeek() {
     const c = tr.chef || {};
     if (barsEl) {
       barsEl.innerHTML =
-        '<div class="bar-card">点单方<br>开心类 <b>' + (o.happy||0) + '</b> · 其他 ' + (o.other||0) +
+        '<div class="bar-card">一二<br>开心类 <b>' + (o.happy||0) + '</b> · 其他 ' + (o.other||0) +
         (o.recorded ? '' : ' · 未记') + '</div>' +
-        '<div class="bar-card">做餐方<br>开心类 <b>' + (c.happy||0) + '</b> · 其他 ' + (c.other||0) +
+        '<div class="bar-card">布布<br>开心类 <b>' + (c.happy||0) + '</b> · 其他 ' + (c.other||0) +
         (c.recorded ? '' : ' · 未记') + '</div>';
     }
     if (trendEl) trendEl.hidden = false;

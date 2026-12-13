@@ -50,7 +50,7 @@
     </div>
   </header>
   <main class="sub-body">
-    <p class="as-hint">仅做餐方可改。保存后立刻生效，无需发版/重启（本页改的是库表缓存）。</p>
+    <p class="as-hint">仅布布可改。保存后立刻生效，无需发版/重启（本页改的是库表缓存）。</p>
 
     <div class="lp-card as-section">
       <h3>展示</h3>
@@ -197,7 +197,7 @@ function fillForm(d){
 async function loadSettings(){
   const r = await LovePage.api('/api/ai/settings');
   if (r.code === 403) {
-    LovePage.toast(r.message || '仅做餐方可配置');
+    LovePage.toast(r.message || '仅布布可配置');
     setTimeout(() => location.replace('/'), 800);
     return;
   }
@@ -238,7 +238,7 @@ async function saveSettings(){
       body: JSON.stringify(body)
     });
     if (r.code === 403) {
-      LovePage.toast(r.message || '仅做餐方可配置');
+      LovePage.toast(r.message || '仅布布可配置');
       return;
     }
     if (r.code !== 200) {
@@ -275,7 +275,7 @@ async function uploadXiaobuAvatar(file) {
       return;
     }
     if (r.code === 403) {
-      LovePage.toast(r.message || '仅做餐方可配置');
+      LovePage.toast(r.message || '仅布布可配置');
       return;
     }
     if (r.code === 200 && r.data && r.data.avatarUrl) {

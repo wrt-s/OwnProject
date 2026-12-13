@@ -54,7 +54,7 @@
         nickname: u.nickname || 'Love 用户',
         phone: u.phone || '',
         role,
-        roleLabel: u.roleLabel || (role === 'CHEF' ? '做餐方' : '点单方'),
+        roleLabel: u.roleLabel || (role === 'CHEF' ? '布布' : '一二'),
         avatarUrl: u.avatarUrl
       };
     },
@@ -126,7 +126,7 @@
       const u = await this.requireAuth();
       if (!u) return null;
       if (!this.isChef()) {
-        const msg = opts.message || '仅做餐方可访问';
+        const msg = opts.message || '仅布布可访问';
         const denied = opts.denied || 'chef';
         this.toast(msg);
         setTimeout(() => { location.replace('/?denied=' + encodeURIComponent(denied)); }, 600);
@@ -190,14 +190,14 @@
       const r = await this.api('/api/online/partner');
       const d = (r && r.code === 200 && r.data) ? r.data : null;
       if (!d) {
-        nameEl.textContent = '点单方';
+        nameEl.textContent = '一二';
         this.paintAvatar(document.getElementById('partnerOnlineAvatar'), '', '🍜');
         if (metaEl) metaEl.textContent = '暂无状态';
         if (dotEl) dotEl.style.background = '#bbb';
         return;
       }
       const online = !!d.online;
-      nameEl.textContent = d.nickname || '点单方';
+      nameEl.textContent = d.nickname || '一二';
       this.paintAvatar(document.getElementById('partnerOnlineAvatar'), d.avatarUrl, '🍜');
       if (metaEl) metaEl.textContent = online ? '在线' : ('离线 · ' + (d.lastSeenText || d.lastSeen || '暂无记录'));
       if (dotEl) dotEl.style.background = online ? 'var(--ok, #22c55e)' : '#bbb';

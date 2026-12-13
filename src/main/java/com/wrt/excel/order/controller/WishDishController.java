@@ -93,7 +93,7 @@ public class WishDishController {
         try {
             Long userId = AuthService.forceSessionUserId(session, null);
             if (!AuthService.isChefSession(session)) {
-                throw new IllegalStateException("只有做餐方可以接单");
+                throw new IllegalStateException("只有布布可以接单");
             }
             WishDish wish = wishDishService.accept(userId, id);
             result.put("code", 200);
@@ -113,7 +113,7 @@ public class WishDishController {
         try {
             Long userId = AuthService.forceSessionUserId(session, null);
             if (!AuthService.isChefSession(session)) {
-                throw new IllegalStateException("只有做餐方可以拒绝");
+                throw new IllegalStateException("只有布布可以拒绝");
             }
             String reason = body != null && body.get("reason") != null ? String.valueOf(body.get("reason")) : null;
             WishDish wish = wishDishService.reject(userId, id, reason);
@@ -132,7 +132,7 @@ public class WishDishController {
         try {
             Long userId = AuthService.forceSessionUserId(session, null);
             if (!AuthService.isChefSession(session)) {
-                throw new IllegalStateException("只有做餐方可以标记完成");
+                throw new IllegalStateException("只有布布可以标记完成");
             }
             WishDish wish = wishDishService.complete(userId, id);
             result.put("code", 200);

@@ -35,7 +35,7 @@ public class FamilyService {
     private static final String CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 去掉易混淆的 I/O/0/1
 
     /** 单个家庭最多成员数（点单方 + 做餐方，再多就是串门了） */
-    public static final int MAX_MEMBERS = 3;
+    public static final int MAX_MEMBERS = 4;
 
     /** 生成一个不重复的邀请码 */
     public String generateUniqueInviteCode() {
@@ -140,7 +140,7 @@ public class FamilyService {
             m.put("id", u.getId());
             m.put("nickname", u.getNickname());
             m.put("role", u.normalizedRole());
-            m.put("roleLabel", u.isChef() ? "做餐方" : "点单方");
+            m.put("roleLabel", u.isChef() ? "布布" : "一二");
             m.put("avatarUrl", readableAvatar(u.getAvatarUrl()));
             list.add(m);
         }

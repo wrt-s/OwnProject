@@ -248,7 +248,7 @@ public class FamilyMemberLocationService {
             m.put("nickname", nick);
             m.put("avatarUrl", readableAvatar(u.getAvatarUrl()));
             m.put("role", role);
-            m.put("roleLabel", u.isChef() ? "做餐方" : "点单方");
+            m.put("roleLabel", u.isChef() ? "布布" : "一二");
             m.put("self", Objects.equals(u.getId(), viewerUserId));
 
             FamilyMemberLocation loc = byUser.get(u.getId());
@@ -296,7 +296,7 @@ public class FamilyMemberLocationService {
                 if (loc.getRole() != null && !loc.getRole().isBlank()) {
                     String r = loc.getRole().trim().toUpperCase();
                     m.put("role", r);
-                    m.put("roleLabel", "CHEF".equals(r) || "ADMIN".equals(r) ? "做餐方" : "点单方");
+                    m.put("roleLabel", "CHEF".equals(r) || "ADMIN".equals(r) ? "布布" : "一二");
                 }
                 if (oLat != null && oLng != null) {
                     double meters = haversineMeters(oLat, oLng, loc.getLat(), loc.getLng());

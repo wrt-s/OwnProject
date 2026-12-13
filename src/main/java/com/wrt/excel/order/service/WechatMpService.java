@@ -81,7 +81,7 @@ public class WechatMpService {
         }
         try {
             Map<String, Object> data = new LinkedHashMap<>();
-            data.put("user", kv(safe(userLabel, "点单方")));
+            data.put("user", kv(safe(userLabel, "一二")));
             data.put("dish", kv(safe(dishSummary, "-")));
             data.put("price", kv(safe(priceText, "-")));
             data.put("time", kv(now()));

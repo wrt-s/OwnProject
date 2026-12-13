@@ -1,4 +1,4 @@
--- Love 情侣双角色迁移：ORDERER(点单方) / CHEF(做餐方)
+-- Love 情侣双角色迁移：ORDERER(一二) / CHEF(布布)
 -- 目标库：love_order_system
 -- 说明：phone/password/role/last_login_time 若已存在则无需再 ALTER
 
@@ -18,13 +18,13 @@ SET `nickname` = '佳宝',
 WHERE `id` = 1;
 
 UPDATE `user`
-SET `nickname` = '做餐方',
+SET `nickname` = '布布',
     `phone` = '18233008281',
     `password` = 'e10adc3949ba59abbe56e057f20f883e',
     `role` = 'CHEF'
 WHERE `id` = 2;
 
-ALTER TABLE `user` COMMENT = '用户表（情侣：ORDERER点单方 / CHEF做餐方）';
+ALTER TABLE `user` COMMENT = '用户表（情侣：ORDERER一二 / CHEF布布）';
 
 -- 校验
 SELECT id, nickname, phone, role, LEFT(password, 8) AS pwd_prefix FROM `user`;

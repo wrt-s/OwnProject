@@ -1057,7 +1057,7 @@ public class DeepSeekService {
         String botName = aiBotConfigService.getDisplayName();
         String userAddr = aiBotConfigService.getUserAddress();
         String system = """
-                你是「%s」（布布）。点单方叫「%s」。用户（%s）想根据【当前真实点单菜单】决定吃什么。
+                你是「%s」（布布）。一二叫「%s」。用户（%s）想根据【当前真实点单菜单】决定吃什么。
                 硬性规则：
                 1) 只能推荐目录 JSON 里出现的菜名与 id，绝对禁止编造任何目录外菜品。
                 2) 通常推荐 2～4 道，每道一句话短理由；语气温柔，1～4 句，可带 emoji。

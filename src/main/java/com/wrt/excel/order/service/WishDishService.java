@@ -243,7 +243,7 @@ public class WishDishService {
 
     private void assertChefSameFamily(User chef, WishDish wish) {
         if (chef == null || !chef.isChef()) {
-            throw new IllegalStateException("只有做餐方可以操作");
+            throw new IllegalStateException("只有布布可以操作");
         }
         Long chefFid = chef.getFamilyId() != null ? chef.getFamilyId() : AuthService.DEFAULT_FAMILY_ID;
         Long wishFid = wish.getFamilyId() != null ? wish.getFamilyId() : AuthService.DEFAULT_FAMILY_ID;
@@ -290,7 +290,7 @@ public class WishDishService {
         if (u.getNickname() != null && !u.getNickname().isBlank()) {
             return u.getNickname().trim();
         }
-        return u.isChef() ? "布布" : "点单方";
+        return u.isChef() ? "布布" : "一二";
     }
 
     public static String statusLabel(String status) {
