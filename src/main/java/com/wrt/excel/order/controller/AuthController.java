@@ -157,11 +157,17 @@ public class AuthController {
             }
         } catch (Exception ignore) {}
 
+        // 先下发删除「记住我」cookie 的响应头：它不依赖 session，
+        // 放在最前面，避免后面下线/失效任一步抛异常时凭证残留在浏览器里。
+        rememberMeService.clear(response);
         try {
             if (userId != null) {
                 onlineUserService.markOffline(userId);
             }
-            rememberMeService.clear(response);
+        } catch (Exception ignored) {
+            // 在线状态更新失败不应阻断登出
+        }
+        try {
             authService.logout(session);
         } catch (Exception ignored) {
             // session 可能已失效
