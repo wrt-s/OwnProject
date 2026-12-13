@@ -24,17 +24,30 @@
 }
 .gal-empty { text-align:center;padding:60px 20px;color:var(--muted,#9A9295);font-size:14px; }
 .gal-pager {
-  display:flex;align-items:center;justify-content:center;gap:8px;
-  margin-top:16px;padding-bottom:8px;flex-wrap:wrap;
+  display:grid;grid-template-columns:auto 1fr auto;align-items:center;
+  gap:8px 6px;margin-top:16px;padding-bottom:8px;
 }
+.gal-pager.is-single { display:flex;justify-content:center; }
 .gal-pager button {
-  min-width:38px;height:36px;padding:0 10px;border-radius:10px;
+  min-width:36px;height:36px;padding:0 9px;border-radius:10px;
   border:1px solid var(--rose-line,#F3D5DC);background:#fff;
   color:var(--text,#2C292A);font-size:13px;cursor:pointer;
+  white-space:nowrap;
 }
+.gal-pager .gal-prev { justify-self:start; }
+.gal-pager .gal-next { justify-self:end; }
+.gal-pager .gal-nums {
+  display:flex;justify-content:center;align-items:center;gap:6px;
+  min-width:0;overflow-x:auto;scrollbar-width:none;
+}
+.gal-pager .gal-nums::-webkit-scrollbar { display:none; }
 .gal-pager button:disabled { opacity:.4;cursor:default; }
 .gal-pager button.active { background:#E85A7A;color:#fff;border-color:#E85A7A;font-weight:700; }
-.gal-pager .info { font-size:12px;color:var(--muted,#9A9295);width:100%;text-align:center;margin-top:4px; }
+.gal-pager .info { grid-column:1/-1;font-size:12px;color:var(--muted,#9A9295);text-align:center;margin-top:2px; }
+@media (max-width:380px) {
+  .gal-pager button { min-width:32px;padding:0 7px;font-size:12.5px; }
+  .gal-pager .gal-nums { gap:5px; }
+}
 .gal-size {
   display:flex;align-items:center;justify-content:center;gap:6px;
   font-size:12px;color:var(--muted,#9A9295);margin-bottom:10px;
@@ -148,7 +161,9 @@ function renderGrid() {
 function renderPager() {
   const box = document.getElementById('galPager');
   box.innerHTML = '';
+  box.className = 'gal-pager';
   if (state.pages <= 1) {
+    box.className = 'gal-pager is-single';
     const info = document.createElement('div');
     info.className = 'info';
     info.textContent = '共 ' + state.total + ' 张';
@@ -156,10 +171,14 @@ function renderPager() {
     return;
   }
   const prev = document.createElement('button');
+  prev.className = 'gal-prev';
   prev.textContent = '‹ 上一页';
   prev.disabled = state.page <= 1;
   prev.onclick = () => gotoPage(state.page - 1);
   box.appendChild(prev);
+
+  const nums = document.createElement('div');
+  nums.className = 'gal-nums';
 
   const win = 2;
   let start = Math.max(1, state.page - win);
@@ -171,10 +190,12 @@ function renderPager() {
     b.textContent = String(p);
     if (p === state.page) b.className = 'active';
     b.onclick = () => gotoPage(p);
-    box.appendChild(b);
+    nums.appendChild(b);
   }
+  box.appendChild(nums);
 
   const next = document.createElement('button');
+  next.className = 'gal-next';
   next.textContent = '下一页 ›';
   next.disabled = state.page >= state.pages;
   next.onclick = () => gotoPage(state.page + 1);
